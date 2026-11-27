@@ -208,6 +208,19 @@ public enum VibrationMode
     High
 }
 
+public sealed class GyroAxisMapping
+{
+    // 0 = X, 1 = Y, 2 = Z. Output axes are remapped from the device axes.
+    public int XSource { get; set; } = 0;
+    public int YSource { get; set; } = 1;
+    public int ZSource { get; set; } = 2;
+    public bool XInvert { get; set; }
+    // This unit's intuitive yaw direction is inverted relative to the raw
+    // GPD/Steam axis; keep Y inverted by default and expose it in the UI.
+    public bool YInvert { get; set; } = true;
+    public bool ZInvert { get; set; }
+}
+
 public sealed class ControllerConfig
 {
     public ControllerMode Mode { get; set; } = ControllerMode.DualSense;
@@ -218,6 +231,7 @@ public sealed class ControllerConfig
     public bool NintendoAb { get; set; }
     public VibrationMode Vibration { get; set; } = VibrationMode.Medium;
     public int StickDeadzonePercent { get; set; } = 4;
+    public GyroAxisMapping GyroAxes { get; set; } = new();
 }
 
 public enum MouseMode
@@ -452,6 +466,7 @@ public sealed class ToastDto
 [JsonSerializable(typeof(TdpConfig))]
 [JsonSerializable(typeof(FanConfig))]
 [JsonSerializable(typeof(ControllerConfig))]
+[JsonSerializable(typeof(GyroAxisMapping))]
 [JsonSerializable(typeof(WinControlsConfig))]
 [JsonSerializable(typeof(AppConfig))]
 [JsonSerializable(typeof(ControllerStatus))]

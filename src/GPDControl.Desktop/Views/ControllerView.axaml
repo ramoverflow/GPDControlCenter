@@ -35,6 +35,45 @@
               <ComboBox ItemsSource="{Binding ImuRates}" SelectedItem="{Binding ImuHz}" HorizontalAlignment="Stretch" />
             </StackPanel>
 
+            <Border Background="{StaticResource Bg2}" CornerRadius="8" Padding="10">
+              <StackPanel Spacing="8">
+                <TextBlock Text="体感轴映射（陀螺仪）" FontWeight="SemiBold" />
+                <Grid ColumnDefinitions="42,*,58" RowDefinitions="Auto,Auto,Auto" RowSpacing="6" ColumnSpacing="6">
+                  <TextBlock Text="X" VerticalAlignment="Center" />
+                  <ComboBox Grid.Column="1" ItemsSource="{Binding GyroAxes}" SelectedItem="{Binding GyroXSource}" HorizontalAlignment="Stretch">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate x:DataType="vm:GyroAxisOption">
+                        <TextBlock Text="{Binding Label}" />
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                  <CheckBox Grid.Column="2" Content="翻转" IsChecked="{Binding GyroXInvert}" />
+                  <TextBlock Grid.Row="1" Text="Y" VerticalAlignment="Center" />
+                  <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding GyroAxes}" SelectedItem="{Binding GyroYSource}" HorizontalAlignment="Stretch">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate x:DataType="vm:GyroAxisOption">
+                        <TextBlock Text="{Binding Label}" />
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                  <CheckBox Grid.Row="1" Grid.Column="2" Content="翻转" IsChecked="{Binding GyroYInvert}" />
+                  <TextBlock Grid.Row="2" Text="Z" VerticalAlignment="Center" />
+                  <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding GyroAxes}" SelectedItem="{Binding GyroZSource}" HorizontalAlignment="Stretch">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate x:DataType="vm:GyroAxisOption">
+                        <TextBlock Text="{Binding Label}" />
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                  <CheckBox Grid.Row="2" Grid.Column="2" Content="翻转" IsChecked="{Binding GyroZInvert}" />
+                </Grid>
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Button Content="恢复默认轴映射" Command="{Binding ResetGyroAxesCommand}" Classes="secondary" />
+                </StackPanel>
+                <TextBlock Text="默认 X→X、Y→Y、Z→Z，本机默认翻转 Y。若某轴方向仍相反，调整对应来源或勾选“翻转”后应用。此设置同时影响 DualSense 输出和 3D 预览。" Classes="muted" TextWrapping="Wrap" />
+              </StackPanel>
+            </Border>
+
             <StackPanel Spacing="6">
               <TextBlock Text="触摸板" Classes="muted" />
               <ComboBox ItemsSource="{Binding Touchpads}" SelectedItem="{Binding SelectedTouchpad}" HorizontalAlignment="Stretch">

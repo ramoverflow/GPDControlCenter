@@ -301,9 +301,13 @@ public sealed class ControllerPipeline : IDisposable
         if (_imu is null) return;
         while (_imu.Read(out var raw))
         {
-            _state.GyroX = (float)(-raw.GyroY);
-            _state.GyroY = (float)(-raw.GyroZ);
-            _state.GyroZ = (float)(-raw.GyroX);
+            var gx = (float)(-raw.GyroY);
+            var gy = (float)(-raw.GyroZ);
+            var gz = (float)(-raw.GyroX);
+            var mapping = _cfg.GyroAxes;
+            _state.GyroX = SelectAxis(mapping.XSource, mapping.XInvert, gx, gy, gz);
+            _state.GyroY = SelectAxis(mapping.YSource, mapping.YInvert, gx, gy, gz);
+            _state.GyroZ = SelectAxis(mapping.ZSource, mapping.ZInvert, gx, gy, gz);
             _state.AccelX = (float)(-raw.AccelY);
             _state.AccelY = (float)(-raw.AccelZ);
             _state.AccelZ = (float)(-raw.AccelX);
@@ -375,6 +379,17 @@ public sealed class ControllerPipeline : IDisposable
             AccelY = _state.AccelY,
             AccelZ = _state.AccelZ
         });
+    }
+
+    private static float SelectAxis(int source, bool invert, float x, float y, float z)
+    {
+        var value = source switch
+        {
+            1 => y,
+            2 => z,
+            _ => x
+        };
+        return invert ? -value : value;
     }
 
     private float NormalizeStick(int code, int value)

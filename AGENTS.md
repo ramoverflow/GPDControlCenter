@@ -207,6 +207,11 @@ cleans the IIO trigger. If a process is SIGKILLed, the next start cleans the sta
 
 ## Gyro preview
 
+- Gyro axes are configurable in Controller → 体感轴映射: each output axis selects
+  source X/Y/Z and can be inverted. This affects both the DualSense gyro report
+  and the 3D preview.
+- This unit defaults to **Y inverted** because its intuitive yaw direction is
+  opposite to the raw axis. The UI can override it.
 - Daemon computes a stable orientation from accelerometer tilt + gyro yaw.
 - It publishes `GyroPreview` (quaternion + Euler + rates + accel) at ~60 Hz only
   while a client subscribes.

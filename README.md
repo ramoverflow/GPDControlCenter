@@ -17,8 +17,9 @@ cluster:
 - **Fan** — firmware auto, full speed, or smooth manual Edge/Tctl curves.
 - **Controller** — DualSense Edge emulation with gyro, touchpad, back buttons,
   rumble passthrough; Xbox 360 uinput fallback.
-- **Gyro preview** — live 3D cuboid with X/Y/Z axes, driven by the real IMU.
-  Tilt follows the accelerometer and yaw follows the gyro.
+- **Gyro preview / axis mapping** — live 3D cuboid with X/Y/Z axes, driven by
+  the real IMU. Each gyro axis can select its source X/Y/Z and be inverted; this
+  applies to both the DualSense report and the preview.
 - **WinControls** — mouse mode, trigger mapping, L4/R4, vibration, deadzones;
   original configuration is backed up before the first write.
 - **Monitoring** — CPU/GPU temperature, usage, clocks, package power, fan RPM,

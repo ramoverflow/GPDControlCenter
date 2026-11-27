@@ -154,6 +154,10 @@ public sealed class ConfigStore
             _ => 400
         };
         c.Controller.StickDeadzonePercent = Math.Clamp(c.Controller.StickDeadzonePercent, 0, 30);
+        c.Controller.GyroAxes ??= new GyroAxisMapping();
+        c.Controller.GyroAxes.XSource = Math.Clamp(c.Controller.GyroAxes.XSource, 0, 2);
+        c.Controller.GyroAxes.YSource = Math.Clamp(c.Controller.GyroAxes.YSource, 0, 2);
+        c.Controller.GyroAxes.ZSource = Math.Clamp(c.Controller.GyroAxes.ZSource, 0, 2);
 
         c.WinControls ??= new WinControlsConfig();
         c.WinControls.LeftCenter = Math.Clamp(c.WinControls.LeftCenter, -10, 10);

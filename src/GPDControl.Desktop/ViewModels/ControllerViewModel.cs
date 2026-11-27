@@ -10,6 +10,7 @@ namespace GPDControl.Desktop.ViewModels;
 public sealed record ControllerModeOption(ControllerMode Value, string Label);
 public sealed record TouchpadOption(TouchpadMode Value, string Label);
 public sealed record PaddleOption(PaddleMode Value, string Label);
+public sealed record GyroAxisOption(int Value, string Label);
 
 public partial class ControllerViewModel : PageViewModel
 {
@@ -21,6 +22,12 @@ public partial class ControllerViewModel : PageViewModel
     [ObservableProperty] private ControllerModeOption? _selectedMode;
     [ObservableProperty] private bool _gyroEnabled = true;
     [ObservableProperty] private int _imuHz = 400;
+    [ObservableProperty] private GyroAxisOption? _gyroXSource;
+    [ObservableProperty] private GyroAxisOption? _gyroYSource;
+    [ObservableProperty] private GyroAxisOption? _gyroZSource;
+    [ObservableProperty] private bool _gyroXInvert;
+    [ObservableProperty] private bool _gyroYInvert;
+    [ObservableProperty] private bool _gyroZInvert;
     [ObservableProperty] private TouchpadOption? _selectedTouchpad;
     [ObservableProperty] private PaddleOption? _selectedPaddles;
     [ObservableProperty] private bool _nintendoAb;
@@ -59,12 +66,21 @@ public partial class ControllerViewModel : PageViewModel
     };
 
     public IReadOnlyList<int> ImuRates { get; } = new[] { 100, 200, 400, 800 };
+    public IReadOnlyList<GyroAxisOption> GyroAxes { get; } = new[]
+    {
+        new GyroAxisOption(0, "X"),
+        new GyroAxisOption(1, "Y"),
+        new GyroAxisOption(2, "Z"),
+    };
 
     public ControllerViewModel(DaemonClient client) : base(client)
     {
         SelectedMode = Modes[0];
         SelectedTouchpad = Touchpads[0];
         SelectedPaddles = PaddleModes[0];
+        GyroXSource = GyroAxes[0];
+        GyroYSource = GyroAxes[1];
+        GyroZSource = GyroAxes[2];
         Client.GyroReceived += OnGyro;
     }
 
@@ -101,6 +117,13 @@ public partial class ControllerViewModel : PageViewModel
             SelectedPaddles = PaddleModes.FirstOrDefault(x => x.Value == c.Paddles) ?? PaddleModes[0];
             NintendoAb = c.NintendoAb;
             StickDeadzone = c.StickDeadzonePercent;
+            var axes = c.GyroAxes ?? new GyroAxisMapping();
+            GyroXSource = GyroAxes.FirstOrDefault(x => x.Value == axes.XSource) ?? GyroAxes[0];
+            GyroYSource = GyroAxes.FirstOrDefault(x => x.Value == axes.YSource) ?? GyroAxes[1];
+            GyroZSource = GyroAxes.FirstOrDefault(x => x.Value == axes.ZSource) ?? GyroAxes[2];
+            GyroXInvert = axes.XInvert;
+            GyroYInvert = axes.YInvert;
+            GyroZInvert = axes.ZInvert;
             _loaded = true;
         }
 
@@ -137,7 +160,16 @@ public partial class ControllerViewModel : PageViewModel
                 Touchpad = SelectedTouchpad?.Value ?? TouchpadMode.Desktop,
                 Paddles = SelectedPaddles?.Value ?? PaddleMode.SteamInput,
                 NintendoAb = NintendoAb,
-                StickDeadzonePercent = StickDeadzone
+                StickDeadzonePercent = StickDeadzone,
+                GyroAxes = new GyroAxisMapping
+                {
+                    XSource = GyroXSource?.Value ?? 0,
+                    YSource = GyroYSource?.Value ?? 1,
+                    ZSource = GyroZSource?.Value ?? 2,
+                    XInvert = GyroXInvert,
+                    YInvert = GyroYInvert,
+                    ZInvert = GyroZInvert
+                }
             };
             var state = await Client.SetControllerAsync(cfg);
             if (state is not null) StateText = state.State;
@@ -146,6 +178,17 @@ public partial class ControllerViewModel : PageViewModel
         {
             LastError = ex.Message;
         }
+    }
+
+    [RelayCommand]
+    private void ResetGyroAxes()
+    {
+        GyroXSource = GyroAxes[0];
+        GyroYSource = GyroAxes[1];
+        GyroZSource = GyroAxes[2];
+        GyroXInvert = false;
+        GyroYInvert = false;
+        GyroZInvert = false;
     }
 
     [RelayCommand]
