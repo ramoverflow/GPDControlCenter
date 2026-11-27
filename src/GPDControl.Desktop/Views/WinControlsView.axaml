@@ -1,0 +1,132 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:GPDControl.Desktop.ViewModels"
+             x:Class="GPDControl.Desktop.Views.WinControlsView"
+             x:DataType="vm:WinControlsViewModel"
+             x:CompileBindings="True">
+  <ScrollViewer>
+    <StackPanel Spacing="16">
+      <StackPanel Spacing="4">
+        <TextBlock Text="WinControls" Classes="h1" />
+        <TextBlock Text="GPD 硬件配置：鼠标模式、背键、震动、死区和 RGB" Classes="muted" />
+      </StackPanel>
+
+      <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
+        <Border Grid.Column="0" Classes="card">
+          <StackPanel Spacing="14">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="硬件配置" Classes="h2" />
+              <TextBlock Grid.Column="1" Text="{Binding Firmware, StringFormat='固件 {0}'}" Classes="muted" />
+            </Grid>
+
+            <StackPanel Spacing="6">
+              <TextBlock Text="鼠标模式映射" Classes="muted" />
+              <ComboBox ItemsSource="{Binding MouseModes}" SelectedItem="{Binding SelectedMouseMode}" HorizontalAlignment="Stretch">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:MouseModeOption">
+                    <TextBlock Text="{Binding Label}" />
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+            </StackPanel>
+
+            <StackPanel Spacing="6">
+              <TextBlock Text="扳机映射" Classes="muted" />
+              <ComboBox ItemsSource="{Binding Triggers}" SelectedItem="{Binding SelectedTrigger}" HorizontalAlignment="Stretch">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:TriggerOption">
+                    <TextBlock Text="{Binding Label}" />
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+            </StackPanel>
+
+            <StackPanel Spacing="6">
+              <TextBlock Text="L4 / R4 硬件映射" Classes="muted" />
+              <ComboBox ItemsSource="{Binding L4R4Modes}" SelectedItem="{Binding SelectedL4R4}" HorizontalAlignment="Stretch">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:L4R4Option">
+                    <TextBlock Text="{Binding Label}" />
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+            </StackPanel>
+
+            <StackPanel Spacing="6">
+              <TextBlock Text="震动强度" Classes="muted" />
+              <ComboBox ItemsSource="{Binding Vibrations}" SelectedItem="{Binding SelectedVibration}" HorizontalAlignment="Stretch">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:VibrationOption">
+                    <TextBlock Text="{Binding Label}" />
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+            </StackPanel>
+
+            <CheckBox Content="设置自定义摇杆死区" IsChecked="{Binding CustomDeadzones}" />
+            <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="10" RowSpacing="6" IsEnabled="{Binding CustomDeadzones}">
+              <StackPanel>
+                <TextBlock Text="左中心" Classes="muted" />
+                <NumericUpDown Minimum="-10" Maximum="10" Value="{Binding LeftCenter}" Increment="1" FormatString="0" />
+              </StackPanel>
+              <StackPanel Grid.Column="1">
+                <TextBlock Text="左边界" Classes="muted" />
+                <NumericUpDown Minimum="-10" Maximum="10" Value="{Binding LeftBoundary}" Increment="1" FormatString="0" />
+              </StackPanel>
+              <StackPanel Grid.Row="1">
+                <TextBlock Text="右中心" Classes="muted" />
+                <NumericUpDown Minimum="-10" Maximum="10" Value="{Binding RightCenter}" Increment="1" FormatString="0" />
+              </StackPanel>
+              <StackPanel Grid.Row="1" Grid.Column="1">
+                <TextBlock Text="右边界" Classes="muted" />
+                <NumericUpDown Minimum="-10" Maximum="10" Value="{Binding RightBoundary}" Increment="1" FormatString="0" />
+              </StackPanel>
+            </Grid>
+
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button Content="应用 WinControls" Command="{Binding ApplyCommand}" Classes="primary" />
+              <Button Content="恢复备份" Command="{Binding RestoreCommand}" Classes="secondary" />
+            </StackPanel>
+
+            <TextBlock Text="应用后控制器会重启约 1–2 秒；请勿在游戏中操作。" Classes="muted" TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+
+        <Border Grid.Column="1" Classes="card">
+          <StackPanel Spacing="12">
+            <TextBlock Text="状态" Classes="h2" />
+            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" RowSpacing="10">
+              <TextBlock Text="状态" Classes="muted" />
+              <TextBlock Grid.Column="1" Text="{Binding StatusText}" />
+              <TextBlock Grid.Row="1" Text="备份" Classes="muted" />
+              <TextBlock Grid.Row="1" Grid.Column="1" Text="可用" IsVisible="{Binding BackupAvailable}" />
+            </Grid>
+            <TextBlock Text="{Binding LastError}" Classes="muted" TextWrapping="Wrap" />
+
+            <Border Height="1" Background="{StaticResource Bg3}" Margin="0,4" />
+
+            <StackPanel Spacing="10" IsVisible="{Binding SupportsRgb}">
+              <TextBlock Text="RGB（仅部分固件）" Classes="h2" />
+              <ComboBox ItemsSource="{Binding RgbModes}" SelectedItem="{Binding SelectedRgbMode}" HorizontalAlignment="Stretch">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:RgbOption">
+                    <TextBlock Text="{Binding Label}" />
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+              <StackPanel Spacing="4">
+                <TextBlock Text="色相" Classes="muted" />
+                <Slider Minimum="0" Maximum="360" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding RgbHue}" />
+              </StackPanel>
+              <StackPanel Spacing="4">
+                <TextBlock Text="亮度" Classes="muted" />
+                <Slider Minimum="0" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding RgbBrightness}" />
+              </StackPanel>
+            </StackPanel>
+
+          </StackPanel>
+        </Border>
+      </Grid>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

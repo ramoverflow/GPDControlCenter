@@ -1,0 +1,100 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:GPDControl.Desktop.ViewModels"
+             xmlns:views="using:GPDControl.Desktop.Views"
+             x:Class="GPDControl.Desktop.App"
+             RequestedThemeVariant="Dark">
+  <Application.Resources>
+    <FontFamily x:Key="AppFont">Noto Sans CJK SC</FontFamily>
+    <SolidColorBrush x:Key="Bg0">#0B0E13</SolidColorBrush>
+    <SolidColorBrush x:Key="Bg1">#121722</SolidColorBrush>
+    <SolidColorBrush x:Key="Bg2">#1A2130</SolidColorBrush>
+    <SolidColorBrush x:Key="Bg3">#232C3D</SolidColorBrush>
+    <SolidColorBrush x:Key="Fg0">#F2F5FA</SolidColorBrush>
+    <SolidColorBrush x:Key="Fg1">#B7C0CF</SolidColorBrush>
+    <SolidColorBrush x:Key="Accent">#E5484D</SolidColorBrush>
+    <SolidColorBrush x:Key="Accent2">#4CC2FF</SolidColorBrush>
+    <SolidColorBrush x:Key="Good">#4ADE80</SolidColorBrush>
+    <SolidColorBrush x:Key="Warn">#FBBF24</SolidColorBrush>
+    <SolidColorBrush x:Key="Bad">#F87171</SolidColorBrush>
+  </Application.Resources>
+
+  <Application.Styles>
+    <FluentTheme />
+    <Style Selector="Window">
+      <Setter Property="FontFamily" Value="{StaticResource AppFont}" />
+      <Setter Property="Background" Value="{StaticResource Bg0}" />
+      <Setter Property="Foreground" Value="{StaticResource Fg0}" />
+    </Style>
+    <Style Selector="TextBlock.h1">
+      <Setter Property="FontSize" Value="26" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{StaticResource Fg0}" />
+    </Style>
+    <Style Selector="TextBlock.h2">
+      <Setter Property="FontSize" Value="18" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{StaticResource Fg0}" />
+    </Style>
+    <Style Selector="TextBlock.muted">
+      <Setter Property="Foreground" Value="{StaticResource Fg1}" />
+      <Setter Property="FontSize" Value="12" />
+    </Style>
+    <Style Selector="Border.card">
+      <Setter Property="Background" Value="{StaticResource Bg1}" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Padding" Value="16" />
+      <Setter Property="BorderBrush" Value="{StaticResource Bg3}" />
+      <Setter Property="BorderThickness" Value="1" />
+    </Style>
+    <Style Selector="Button.nav">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+      <Setter Property="Padding" Value="14,11" />
+      <Setter Property="Margin" Value="0,2" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{StaticResource Fg1}" />
+      <Setter Property="CornerRadius" Value="8" />
+    </Style>
+    <Style Selector="Button.nav:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource Bg2}" />
+    </Style>
+    <Style Selector="Button.nav.active">
+      <Setter Property="Background" Value="{StaticResource Bg2}" />
+      <Setter Property="Foreground" Value="{StaticResource Fg0}" />
+    </Style>
+    <Style Selector="Button.primary">
+      <Setter Property="Background" Value="{StaticResource Accent}" />
+      <Setter Property="Foreground" Value="White" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="18,9" />
+    </Style>
+    <Style Selector="Button.secondary">
+      <Setter Property="Background" Value="{StaticResource Bg2}" />
+      <Setter Property="Foreground" Value="{StaticResource Fg0}" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="14,8" />
+    </Style>
+    <Style Selector="Slider">
+      <Setter Property="Foreground" Value="{StaticResource Accent}" />
+    </Style>
+  </Application.Styles>
+
+  <Application.DataTemplates>
+    <DataTemplate DataType="{x:Type vm:DashboardViewModel}">
+      <views:DashboardView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type vm:TdpViewModel}">
+      <views:TdpView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type vm:ControllerViewModel}">
+      <views:ControllerView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type vm:WinControlsViewModel}">
+      <views:WinControlsView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type vm:SettingsViewModel}">
+      <views:SettingsView />
+    </DataTemplate>
+  </Application.DataTemplates>
+</Application>

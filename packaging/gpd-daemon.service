@@ -1,0 +1,30 @@
+[Unit]
+Description=GPD Control Center Daemon
+Documentation=https://github.com/
+After=systemd-modules-load.service
+Wants=systemd-modules-load.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/gpd-daemon
+ExecStopPost=/usr/bin/gpd-daemon --reset-hardware
+Restart=on-failure
+RestartSec=3
+KillSignal=SIGTERM
+TimeoutStopSec=12
+Nice=-10
+IOSchedulingClass=best-effort
+OOMScoreAdjust=-500
+RuntimeDirectory=gpd-control-center
+RuntimeDirectoryMode=0770
+StateDirectory=gpd-control-center
+StateDirectoryMode=0750
+ConfigurationDirectory=gpd-control-center
+UMask=0027
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes
+Group=gpdcc
+
+[Install]
+WantedBy=multi-user.target

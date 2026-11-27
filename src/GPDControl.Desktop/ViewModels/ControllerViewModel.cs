@@ -1,0 +1,164 @@
+using System.Numerics;
+using Avalonia.Threading;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using GPDControl.Desktop.Services;
+using GPDControl.Protocol;
+
+namespace GPDControl.Desktop.ViewModels;
+
+public sealed record ControllerModeOption(ControllerMode Value, string Label);
+public sealed record TouchpadOption(TouchpadMode Value, string Label);
+public sealed record PaddleOption(PaddleMode Value, string Label);
+
+public partial class ControllerViewModel : PageViewModel
+{
+    public override string Title => "控制器";
+    public override string Subtitle => "DualSense Edge / Xbox / 体感";
+
+    private bool _loaded;
+
+    [ObservableProperty] private ControllerModeOption? _selectedMode;
+    [ObservableProperty] private bool _gyroEnabled = true;
+    [ObservableProperty] private int _imuHz = 400;
+    [ObservableProperty] private TouchpadOption? _selectedTouchpad;
+    [ObservableProperty] private PaddleOption? _selectedPaddles;
+    [ObservableProperty] private bool _nintendoAb;
+    [ObservableProperty] private int _stickDeadzone = 4;
+
+    [ObservableProperty] private string _stateText = "等待连接";
+    [ObservableProperty] private string _emulatedName = "--";
+    [ObservableProperty] private string _imuText = "--";
+    [ObservableProperty] private string _touchpadText = "--";
+    [ObservableProperty] private string _backButtonsText = "--";
+    [ObservableProperty] private string _lastError = "";
+    [ObservableProperty] private Quaternion _orientation = Quaternion.Identity;
+    [ObservableProperty] private bool _gyroLive;
+    [ObservableProperty] private string _gyroAngles = "体感未启动";
+    [ObservableProperty] private string _gyroRates = "";
+
+    public IReadOnlyList<ControllerModeOption> Modes { get; } = new[]
+    {
+        new ControllerModeOption(ControllerMode.DualSense, "DualSense Edge"),
+        new ControllerModeOption(ControllerMode.Xbox, "Xbox 360"),
+        new ControllerModeOption(ControllerMode.Disabled, "禁用"),
+    };
+
+    public IReadOnlyList<TouchpadOption> Touchpads { get; } = new[]
+    {
+        new TouchpadOption(TouchpadMode.Desktop, "桌面直通（推荐）"),
+        new TouchpadOption(TouchpadMode.DualSense, "模拟 DualSense 触摸板"),
+        new TouchpadOption(TouchpadMode.Disabled, "禁用"),
+    };
+
+    public IReadOnlyList<PaddleOption> PaddleModes { get; } = new[]
+    {
+        new PaddleOption(PaddleMode.SteamInput, "Steam Input 背键"),
+        new PaddleOption(PaddleMode.Keyboard, "键盘按键"),
+        new PaddleOption(PaddleMode.Disabled, "禁用"),
+    };
+
+    public IReadOnlyList<int> ImuRates { get; } = new[] { 100, 200, 400, 800 };
+
+    public ControllerViewModel(DaemonClient client) : base(client)
+    {
+        SelectedMode = Modes[0];
+        SelectedTouchpad = Touchpads[0];
+        SelectedPaddles = PaddleModes[0];
+        Client.GyroReceived += OnGyro;
+    }
+
+    private void OnGyro(GyroPreview g)
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            Orientation = new Quaternion((float)g.X, (float)g.Y, (float)g.Z, (float)g.W);
+            GyroLive = true;
+            GyroAngles = $"Roll {g.RollDeg:0.0}°   Pitch {g.PitchDeg:0.0}°   Yaw {g.YawDeg:0.0}°";
+            GyroRates = $"Gyro {g.GyroX:0.0} / {g.GyroY:0.0} / {g.GyroZ:0.0} °/s";
+        });
+    }
+
+    public override async Task ActivateAsync()
+    {
+        try { await Client.SubscribeGyroAsync(true); } catch { }
+    }
+
+    public override async Task DeactivateAsync()
+    {
+        try { await Client.SubscribeGyroAsync(false); } catch { }
+    }
+
+    public override void ApplySnapshot(Snapshot s)
+    {
+        if (!_loaded)
+        {
+            var c = s.Config.Controller;
+            SelectedMode = Modes.FirstOrDefault(x => x.Value == c.Mode) ?? Modes[0];
+            GyroEnabled = c.GyroEnabled;
+            ImuHz = c.ImuHz;
+            SelectedTouchpad = Touchpads.FirstOrDefault(x => x.Value == c.Touchpad) ?? Touchpads[0];
+            SelectedPaddles = PaddleModes.FirstOrDefault(x => x.Value == c.Paddles) ?? PaddleModes[0];
+            NintendoAb = c.NintendoAb;
+            StickDeadzone = c.StickDeadzonePercent;
+            _loaded = true;
+        }
+
+        StateText = s.Controller.State switch
+        {
+            "running" => "运行中",
+            "waiting" => "等待物理手柄（请切到 Gamepad 模式）",
+            "disabled" => "已禁用",
+            "error" => $"错误：{s.Controller.LastError}",
+            _ => s.Controller.State
+        };
+        EmulatedName = s.Controller.EmulatedName ?? "--";
+        ImuText = s.Controller.ImuPresent ? $"可用 · {s.Controller.ReportHz} Hz" : "不可用";
+        if (!s.Controller.ImuPresent || s.Controller.State != "running")
+        {
+            GyroLive = false;
+            GyroAngles = "体感未启动";
+        }
+        TouchpadText = s.Controller.TouchpadPresent ? "已检测到" : "未检测到 / 未启用";
+        BackButtonsText = s.Controller.BackButtonsPresent ? "已检测到" : "未检测到";
+        LastError = s.Controller.LastError ?? "";
+    }
+
+    [RelayCommand]
+    private async Task ApplyAsync()
+    {
+        try
+        {
+            var cfg = new ControllerConfig
+            {
+                Mode = SelectedMode?.Value ?? ControllerMode.DualSense,
+                GyroEnabled = GyroEnabled,
+                ImuHz = ImuHz,
+                Touchpad = SelectedTouchpad?.Value ?? TouchpadMode.Desktop,
+                Paddles = SelectedPaddles?.Value ?? PaddleMode.SteamInput,
+                NintendoAb = NintendoAb,
+                StickDeadzonePercent = StickDeadzone
+            };
+            var state = await Client.SetControllerAsync(cfg);
+            if (state is not null) StateText = state.State;
+        }
+        catch (Exception ex)
+        {
+            LastError = ex.Message;
+        }
+    }
+
+    [RelayCommand]
+    private async Task RestartAsync()
+    {
+        try
+        {
+            var state = await Client.RestartControllerAsync();
+            if (state is not null) StateText = state.State;
+        }
+        catch (Exception ex)
+        {
+            LastError = ex.Message;
+        }
+    }
+}

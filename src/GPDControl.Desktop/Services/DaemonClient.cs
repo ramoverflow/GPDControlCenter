@@ -1,0 +1,254 @@
+using System.Collections.Concurrent;
+using System.Net.Sockets;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
+using GPDControl.Protocol;
+
+namespace GPDControl.Desktop.Services;
+
+public sealed class DaemonClient : IDisposable
+{
+    private readonly CancellationTokenSource _cts = new();
+    private readonly SemaphoreSlim _writeLock = new(1, 1);
+    private readonly ConcurrentDictionary<int, TaskCompletionSource<JsonElement?>> _pending = new();
+    private Socket? _socket;
+    private NetworkStream? _stream;
+    private StreamReader? _reader;
+    private StreamWriter? _writer;
+    private int _nextId;
+    private volatile bool _connected;
+    private string _lastError = "";
+
+    public event Action<Snapshot>? SnapshotReceived;
+    public event Action<Metrics>? MetricsReceived;
+    public event Action<string>? ConnectionChanged;
+    public event Action<ToastDto>? ToastReceived;
+    public event Action<GyroPreview>? GyroReceived;
+
+    public Snapshot? Snapshot { get; private set; }
+    public bool IsConnected => _connected;
+    public string LastError => _lastError;
+    public string SocketPath { get; } = Environment.GetEnvironmentVariable("GPDCC_SOCKET") ?? ProtocolInfo.SocketPath;
+
+    public DaemonClient()
+    {
+        _ = Task.Run(ReconnectLoopAsync);
+    }
+
+    private async Task ReconnectLoopAsync()
+    {
+        while (!_cts.IsCancellationRequested)
+        {
+            if (!_connected)
+            {
+                try
+                {
+                    await ConnectAsync(_cts.Token);
+                }
+                catch (Exception ex)
+                {
+                    _lastError = ex.Message;
+                    ConnectionChanged?.Invoke($"未连接: {ex.Message}");
+                }
+            }
+            try { await Task.Delay(_connected ? 1500 : 2000, _cts.Token); }
+            catch (OperationCanceledException) { break; }
+        }
+    }
+
+    private async Task ConnectAsync(CancellationToken ct)
+    {
+        CloseSocket();
+        var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+        await socket.ConnectAsync(new UnixDomainSocketEndPoint(SocketPath), ct);
+        var stream = new NetworkStream(socket, ownsSocket: true);
+        var reader = new StreamReader(stream, new UTF8Encoding(false), false, 8192, leaveOpen: true);
+        var writer = new StreamWriter(stream, new UTF8Encoding(false), 8192, leaveOpen: true) { AutoFlush = true, NewLine = "\n" };
+        _socket = socket;
+        _stream = stream;
+        _reader = reader;
+        _writer = writer;
+        _connected = true;
+        ConnectionChanged?.Invoke("已连接");
+        _ = Task.Run(() => ReadLoopAsync(reader, ct), ct);
+
+        var hello = await RequestAsync(Methods.Hello, null, AppJsonContext.Default.HelloResult, ct);
+        if (hello is not null && hello.ProtocolVersion != ProtocolInfo.Version)
+            ConnectionChanged?.Invoke($"协议不匹配: UI {ProtocolInfo.Version}, daemon {hello.ProtocolVersion}");
+
+        var snap = await RequestAsync(Methods.GetSnapshot, null, AppJsonContext.Default.Snapshot, ct);
+        if (snap is not null)
+        {
+            Snapshot = snap;
+            SnapshotReceived?.Invoke(snap);
+        }
+        await RequestWithParamsAsync(Methods.Subscribe, new SubscribeRequest { Metrics = true, State = true, Input = false },
+            AppJsonContext.Default.SubscribeRequest, AppJsonContext.Default.Boolean, ct);
+    }
+
+    private async Task ReadLoopAsync(StreamReader reader, CancellationToken ct)
+    {
+        try
+        {
+            while (!ct.IsCancellationRequested)
+            {
+                var line = await reader.ReadLineAsync(ct);
+                if (line is null) break;
+                if (string.IsNullOrWhiteSpace(line)) continue;
+
+                using var doc = JsonDocument.Parse(line);
+                var root = doc.RootElement;
+                if (root.TryGetProperty("id", out var idEl) && idEl.ValueKind == JsonValueKind.Number && idEl.TryGetInt32(out var id))
+                {
+                    if (_pending.TryRemove(id, out var tcs))
+                    {
+                        if (root.TryGetProperty("error", out var errEl))
+                            tcs.TrySetException(new InvalidOperationException(errEl.TryGetProperty("message", out var m) ? m.GetString() : "RPC error"));
+                        else if (root.TryGetProperty("result", out var result))
+                            tcs.TrySetResult(result.Clone());
+                        else
+                            tcs.TrySetResult(null);
+                    }
+                    continue;
+                }
+
+                if (!root.TryGetProperty("method", out var methodEl)) continue;
+                var method = methodEl.GetString();
+                if (!root.TryGetProperty("params", out var paramsEl)) continue;
+
+                switch (method)
+                {
+                    case Methods.Metrics:
+                        var metrics = paramsEl.Deserialize(AppJsonContext.Default.Metrics);
+                        if (metrics is not null) MetricsReceived?.Invoke(metrics);
+                        break;
+                    case Methods.State:
+                        var snapshot = paramsEl.Deserialize(AppJsonContext.Default.Snapshot);
+                        if (snapshot is not null)
+                        {
+                            Snapshot = snapshot;
+                            SnapshotReceived?.Invoke(snapshot);
+                        }
+                        break;
+                    case Methods.Toast:
+                        var toast = paramsEl.Deserialize(AppJsonContext.Default.ToastDto);
+                        if (toast is not null) ToastReceived?.Invoke(toast);
+                        break;
+                    case Methods.Gyro:
+                        var gyro = paramsEl.Deserialize(AppJsonContext.Default.GyroPreview);
+                        if (gyro is not null) GyroReceived?.Invoke(gyro);
+                        break;
+                }
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            _lastError = ex.Message;
+        }
+        finally
+        {
+            _connected = false;
+            ConnectionChanged?.Invoke($"已断开: {_lastError}");
+            foreach (var kv in _pending)
+                kv.Value.TrySetException(new InvalidOperationException("Daemon disconnected"));
+            _pending.Clear();
+        }
+    }
+
+    public async Task<T?> RequestAsync<T>(string method, JsonElement? parameters, JsonTypeInfo<T> info, CancellationToken ct = default)
+    {
+        if (!_connected || _writer is null)
+            throw new InvalidOperationException("Daemon is not connected");
+
+        var id = Interlocked.Increment(ref _nextId);
+        var tcs = new TaskCompletionSource<JsonElement?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _pending[id] = tcs;
+
+        var request = new RpcRequest { Id = id, Method = method, Params = parameters };
+        var line = JsonSerializer.Serialize(request, AppJsonContext.Default.RpcRequest);
+        await _writeLock.WaitAsync(ct);
+        try
+        {
+            await _writer.WriteLineAsync(line.AsMemory(), ct);
+        }
+        finally { _writeLock.Release(); }
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(20));
+        using var reg = timeout.Token.Register(() => tcs.TrySetException(new TimeoutException($"RPC timeout: {method}")));
+        var result = await tcs.Task;
+        if (result is null) return default;
+        return result.Value.Deserialize(info);
+    }
+
+    public Task<TResult?> RequestWithParamsAsync<TParam, TResult>(string method, TParam parameters,
+        JsonTypeInfo<TParam> paramInfo, JsonTypeInfo<TResult> resultInfo, CancellationToken ct = default)
+    {
+        var element = JsonSerializer.SerializeToElement(parameters, paramInfo);
+        return RequestAsync(method, element, resultInfo, ct);
+    }
+
+    public Task<HelloResult?> HelloAsync(CancellationToken ct = default)
+        => RequestAsync(Methods.Hello, null, AppJsonContext.Default.HelloResult, ct);
+
+    public Task<Snapshot?> GetSnapshotAsync(CancellationToken ct = default)
+        => RequestAsync(Methods.GetSnapshot, null, AppJsonContext.Default.Snapshot, ct);
+
+    public Task<AppConfig?> GetConfigAsync(CancellationToken ct = default)
+        => RequestAsync(Methods.GetConfig, null, AppJsonContext.Default.AppConfig, ct);
+
+    public Task<TdpState?> SetTdpAsync(TdpConfig cfg, CancellationToken ct = default)
+        => RequestWithParamsAsync(Methods.SetTdp, cfg, AppJsonContext.Default.TdpConfig, AppJsonContext.Default.TdpState, ct);
+
+    public Task<FanState?> SetFanAsync(FanConfig cfg, CancellationToken ct = default)
+        => RequestWithParamsAsync(Methods.SetFan, cfg, AppJsonContext.Default.FanConfig, AppJsonContext.Default.FanState, ct);
+
+    public Task<ControllerStatus?> SetControllerAsync(ControllerConfig cfg, CancellationToken ct = default)
+        => RequestWithParamsAsync(Methods.SetController, cfg, AppJsonContext.Default.ControllerConfig, AppJsonContext.Default.ControllerStatus, ct);
+
+    public Task<WinControlsState?> SetWinControlsAsync(WinControlsConfig cfg, CancellationToken ct = default)
+        => RequestWithParamsAsync(Methods.SetWinControls, cfg, AppJsonContext.Default.WinControlsConfig, AppJsonContext.Default.WinControlsState, ct);
+
+    public Task<BrightnessState?> SetBrightnessAsync(int percent, CancellationToken ct = default)
+        => RequestWithParamsAsync(Methods.SetBrightness, new BrightnessRequest { Percent = percent }, AppJsonContext.Default.BrightnessRequest, AppJsonContext.Default.BrightnessState, ct);
+
+    public Task<DiagnosticsReport?> RunDiagnosticsAsync(CancellationToken ct = default)
+        => RequestAsync(Methods.RunDiagnostics, null, AppJsonContext.Default.DiagnosticsReport, ct);
+
+    public Task<WinControlsState?> ResetWinControlsAsync(CancellationToken ct = default)
+        => RequestAsync(Methods.ResetWinControls, null, AppJsonContext.Default.WinControlsState, ct);
+
+    public Task<ControllerStatus?> RestartControllerAsync(CancellationToken ct = default)
+        => RequestAsync(Methods.RestartController, null, AppJsonContext.Default.ControllerStatus, ct);
+
+    public Task<bool> SubscribeGyroAsync(bool enabled, CancellationToken ct = default)
+        => RequestWithParamsAsync(Methods.SubscribeGyro, new SubscribeGyroRequest { Enabled = enabled },
+            AppJsonContext.Default.SubscribeGyroRequest, AppJsonContext.Default.Boolean, ct);
+
+    public async Task<LogsResult?> GetLogsAsync(int limit = 200, CancellationToken ct = default)
+    {
+        return await RequestWithParamsAsync(Methods.GetLogs, new LogsRequest { Limit = limit }, AppJsonContext.Default.LogsRequest, AppJsonContext.Default.LogsResult, ct);
+    }
+
+    private void CloseSocket()
+    {
+        try { _reader?.Dispose(); } catch { }
+        try { _writer?.Dispose(); } catch { }
+        try { _stream?.Dispose(); } catch { }
+        try { _socket?.Dispose(); } catch { }
+        _reader = null;
+        _writer = null;
+        _stream = null;
+        _socket = null;
+        _connected = false;
+    }
+
+    public void Dispose()
+    {
+        _cts.Cancel();
+        CloseSocket();
+        _cts.Dispose();
+    }
+}

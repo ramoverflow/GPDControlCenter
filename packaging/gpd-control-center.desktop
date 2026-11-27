@@ -1,0 +1,12 @@
+[Desktop Entry]
+Name=GPD Control Center
+Name[zh_CN]=GPD 控制中心
+Comment=TDP, fan curves, controller emulation and GPD hardware controls
+Comment[zh_CN]=TDP、风扇曲线、手柄模拟与 GPD 硬件控制
+Exec=gpd-control-center
+Icon=gpd-control-center
+Terminal=false
+Type=Application
+Categories=Settings;HardwareSettings;System;
+Keywords=GPD;TDP;fan;controller;gyro;WinControls;handheld;
+StartupWMClass=gpd-control-center

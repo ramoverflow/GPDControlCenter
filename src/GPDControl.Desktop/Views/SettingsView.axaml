@@ -1,0 +1,104 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:GPDControl.Desktop.ViewModels"
+             xmlns:p="using:GPDControl.Protocol"
+             x:Class="GPDControl.Desktop.Views.SettingsView"
+             x:DataType="vm:SettingsViewModel"
+             x:CompileBindings="True">
+  <ScrollViewer>
+    <StackPanel Spacing="16">
+      <StackPanel Spacing="4">
+        <TextBlock Text="设置" Classes="h1" />
+        <TextBlock Text="屏幕亮度、音量、诊断、日志与关于" Classes="muted" />
+      </StackPanel>
+
+      <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
+        <Border Grid.Column="0" Classes="card">
+          <StackPanel Spacing="14">
+            <TextBlock Text="系统调节" Classes="h2" />
+
+            <StackPanel Spacing="4">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="屏幕亮度" Classes="muted" />
+                <TextBlock Grid.Column="1" Text="{Binding BrightnessPercent, StringFormat='{}{0}%'}" />
+              </Grid>
+              <Slider Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True" Value="{Binding BrightnessPercent}" IsEnabled="{Binding BrightnessAvailable}" />
+              <Button Content="应用亮度" Command="{Binding ApplyBrightnessCommand}" Classes="secondary" HorizontalAlignment="Left" />
+            </StackPanel>
+
+            <Border Height="1" Background="{StaticResource Bg3}" />
+
+            <StackPanel Spacing="4">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="输出音量" Classes="muted" />
+                <TextBlock Grid.Column="1" Text="{Binding VolumePercent, StringFormat='{}{0:0}%'}" />
+              </Grid>
+              <Slider Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True" Value="{Binding VolumePercent}" IsEnabled="{Binding AudioAvailable}" />
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button Content="应用音量" Command="{Binding ApplyVolumeCommand}" Classes="secondary" />
+                <Button Content="静音切换" Command="{Binding ToggleMuteCommand}" Classes="secondary" />
+                <TextBlock Text="已静音" Foreground="{StaticResource Warn}" IsVisible="{Binding Muted}" VerticalAlignment="Center" />
+              </StackPanel>
+              <TextBlock Text="{Binding AudioError}" Classes="muted" TextWrapping="Wrap" />
+            </StackPanel>
+
+          </StackPanel>
+        </Border>
+
+        <Border Grid.Column="1" Classes="card">
+          <StackPanel Spacing="12">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="诊断" Classes="h2" />
+              <TextBlock Grid.Column="1" Text="{Binding DiagnosticsSummary}" Classes="muted" />
+            </Grid>
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button Content="运行诊断" Command="{Binding RunDiagnosticsCommand}" Classes="secondary" />
+              <Button Content="加载日志" Command="{Binding LoadLogsCommand}" Classes="secondary" />
+              <Button Content="配置目录" Command="{Binding OpenConfigFolderCommand}" Classes="secondary" />
+            </StackPanel>
+            <Border Background="{StaticResource Bg2}" CornerRadius="8" Padding="10">
+              <ScrollViewer MaxHeight="220">
+                <ItemsControl ItemsSource="{Binding Diagnostics}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="p:DiagnosticItem">
+                      <Grid ColumnDefinitions="46,*" Margin="0,3">
+                        <TextBlock Text="{Binding Status}" FontWeight="SemiBold" />
+                        <StackPanel Grid.Column="1">
+                          <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                          <TextBlock Text="{Binding Detail}" Classes="muted" TextWrapping="Wrap" />
+                        </StackPanel>
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
+            </Border>
+          </StackPanel>
+        </Border>
+      </Grid>
+
+      <Border Classes="card">
+        <StackPanel Spacing="10">
+          <TextBlock Text="日志" Classes="h2" />
+          <TextBox Text="{Binding LogsText}" IsReadOnly="True" AcceptsReturn="True" Height="180" FontFamily="Noto Sans Mono CJK SC" FontSize="12" TextWrapping="NoWrap" />
+        </StackPanel>
+      </Border>
+
+      <Border Classes="card">
+        <Grid ColumnDefinitions="*,Auto">
+          <StackPanel Spacing="4">
+            <TextBlock Text="关于" Classes="h2" />
+            <TextBlock Text="{Binding VersionText}" />
+            <TextBlock Text="{Binding DeviceText}" Classes="muted" />
+            <TextBlock Text="MIT License" Classes="muted" />
+            <TextBlock Text="{Binding Footer}" FontWeight="SemiBold" Margin="0,8,0,0" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" VerticalAlignment="Bottom">
+            <TextBlock Text="GPD Control Center" Classes="muted" HorizontalAlignment="Right" />
+            <TextBlock Text="1.0.0" Classes="muted" HorizontalAlignment="Right" />
+          </StackPanel>
+        </Grid>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

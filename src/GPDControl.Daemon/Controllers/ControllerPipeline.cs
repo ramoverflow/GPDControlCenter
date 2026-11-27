@@ -1,0 +1,477 @@
+using System.Diagnostics;
+using System.Numerics;
+using GPDControl.Protocol;
+
+namespace GPDControl.Daemon.Controllers;
+
+public sealed class ControllerPipeline : IDisposable
+{
+    private readonly StateHub _hub;
+    private readonly ConfigStore _config;
+    private readonly ControllerConfig _cfg;
+    private readonly CancellationToken _ct;
+    private readonly GyroState _gyro;
+    private Quaternion _orientation = Quaternion.Identity;
+    private float _roll;
+    private float _pitch;
+    private float _yaw;
+    private bool _tiltInitialized;
+    private long _lastImuNs;
+    private long _lastGyroPublishTicks;
+
+    private EvdevDevice? _gamepad;
+    private EvdevDevice? _back;
+    private EvdevDevice? _touch;
+    private IioImu? _imu;
+    private UhidDevice? _uhid;
+    private readonly ControllerState _state = new();
+    private readonly List<Native.PollFd> _fds = new();
+    private int _sequence;
+    private long _lastReportTicks;
+
+    public bool HasTouchpad => _touch is not null;
+    public bool HasImu => _imu is not null;
+
+    public ControllerPipeline(StateHub hub, ConfigStore config, ControllerConfig cfg, CancellationToken ct, GyroState gyro)
+    {
+        _hub = hub;
+        _config = config;
+        _cfg = cfg;
+        _ct = ct;
+        _gyro = gyro;
+    }
+
+    public void Run()
+    {
+        if (_cfg.Mode == ControllerMode.Xbox)
+        {
+            RunXbox();
+            return;
+        }
+
+        var gamepadPath = FindGamepad();
+        if (gamepadPath is null) throw new InvalidOperationException("Xbox 360 pad not found (device may be in Mouse mode)");
+        _gamepad = EvdevDevice.Open(gamepadPath, grab: true) ?? throw new InvalidOperationException("Could not open physical gamepad");
+        Logger.Info($"Controller: physical gamepad {gamepadPath} ({_gamepad.Name})");
+
+        var backPath = FindBackButtons();
+        if (backPath is not null)
+        {
+            _back = EvdevDevice.Open(backPath, grab: false);
+            if (_back is not null) Logger.Info($"Controller: back buttons {backPath}");
+        }
+
+        if (_cfg.Touchpad == TouchpadMode.DualSense)
+        {
+            var touchPath = FindTouchpad();
+            if (touchPath is not null)
+            {
+                _touch = EvdevDevice.Open(touchPath, grab: true);
+                if (_touch is not null) Logger.Info($"Controller: touchpad {touchPath}");
+            }
+            else Logger.Warn("Controller: touchpad requested but not found.");
+        }
+
+        if (_cfg.GyroEnabled)
+        {
+            _imu = IioImu.Open(_cfg.ImuHz);
+            if (_imu is null) Logger.Warn("Controller: IMU unavailable, gyro disabled.");
+        }
+
+        var uniq = ReadMachineId();
+        _uhid = UhidDevice.Create(
+            "Sony Interactive Entertainment DualSense Edge Wireless Controller",
+            "gpdcc/main", uniq,
+            DualSense.DescriptorUsb, DualSense.Vendor, DualSense.ProductEdge,
+            DualSense.DescriptorVersion, 0x03);
+        if (_uhid is null) throw new InvalidOperationException("Could not create UHID DualSense device");
+
+        _state.NintendoAb = _cfg.NintendoAb;
+        _lastImuNs = 0;
+        _orientation = Quaternion.Identity;
+        _gyro.Set(null);
+        BuildPollList();
+        var reportHz = _imu is not null ? Math.Clamp(_cfg.ImuHz, 100, 800) : 125;
+        var reportIntervalTicks = Stopwatch.Frequency / reportHz;
+        SetStatus(new ControllerStatus
+        {
+            State = "running",
+            Mode = ControllerMode.DualSense,
+            Running = true,
+            GamepadPresent = true,
+            ImuPresent = _imu is not null,
+            TouchpadPresent = _touch is not null,
+            BackButtonsPresent = _back is not null,
+            ReportHz = reportHz,
+            EmulatedName = "DualSense Edge",
+            LastError = null
+        });
+        Logger.Info($"Controller: DualSense Edge emulation running at {reportHz} Hz.");
+
+        var poll = _fds.ToArray();
+        var lastConfig = _cfg;
+        while (!_ct.IsCancellationRequested)
+        {
+            if (!ReferenceEquals(_config.Snapshot().Controller, lastConfig))
+                break;
+
+            var timeout = (int)Math.Clamp((reportIntervalTicks - (Stopwatch.GetTimestamp() - _lastReportTicks)) * 1000 / Stopwatch.Frequency, 1, 20);
+            Native.poll(poll, (nuint)poll.Length, timeout);
+            // All descriptors are non-blocking. Drain unconditionally: some
+            // IIO character devices do not report POLLIN reliably through this
+            // poll wrapper, and reading is cheap when no data is pending.
+            _gamepad?.ReadEvents(ProcessGamepad);
+            _back?.ReadEvents(ProcessBackButton);
+            _touch?.ReadEvents(ProcessTouchpad);
+            _uhid?.ReadEvents(ProcessOutputReport);
+            if (_imu is not null) ProcessImu();
+
+            var now = Stopwatch.GetTimestamp();
+            if (now - _lastReportTicks >= reportIntervalTicks)
+            {
+                _lastReportTicks = now;
+                _uhid?.SendInput(DualSense.BuildReport(_state, _sequence++));
+            }
+        }
+    }
+
+    private void RunXbox()
+    {
+        var gamepadPath = FindGamepad();
+        if (gamepadPath is null) throw new InvalidOperationException("Xbox 360 pad not found (device may be in Mouse mode)");
+        _gamepad = EvdevDevice.Open(gamepadPath, grab: true) ?? throw new InvalidOperationException("Could not open physical gamepad");
+        var backPath = FindBackButtons();
+        if (backPath is not null) _back = EvdevDevice.Open(backPath, grab: false);
+        using var output = UinputXbox.Create() ?? throw new InvalidOperationException("Could not create uinput Xbox device");
+        _state.NintendoAb = _cfg.NintendoAb;
+        SetStatus(new ControllerStatus
+        {
+            State = "running",
+            Mode = ControllerMode.Xbox,
+            Running = true,
+            GamepadPresent = true,
+            ImuPresent = false,
+            TouchpadPresent = false,
+            BackButtonsPresent = _back is not null,
+            ReportHz = 125,
+            EmulatedName = "Xbox 360"
+        });
+        Logger.Info("Controller: Xbox 360 uinput emulation running.");
+        var fds = new List<Native.PollFd>
+        {
+            new() { Fd = _gamepad.Fd, Events = Native.POLLIN }
+        };
+        if (_back is not null) fds.Add(new() { Fd = _back.Fd, Events = Native.POLLIN });
+        var poll = fds.ToArray();
+        var lastConfig = _cfg;
+        var lastUpdate = 0L;
+        var interval = Stopwatch.Frequency / 125;
+        while (!_ct.IsCancellationRequested)
+        {
+            if (!ReferenceEquals(_config.Snapshot().Controller, lastConfig)) break;
+            Native.poll(poll, (nuint)poll.Length, 4);
+            _gamepad.ReadEvents(ProcessGamepad);
+            _back?.ReadEvents(ProcessBackButton);
+            var now = Stopwatch.GetTimestamp();
+            if (now - lastUpdate >= interval)
+            {
+                lastUpdate = now;
+                output.Update(_state);
+            }
+        }
+    }
+
+    private void BuildPollList()
+    {
+        _fds.Clear();
+        if (_gamepad is not null) _fds.Add(new Native.PollFd { Fd = _gamepad.Fd, Events = Native.POLLIN });
+        if (_back is not null) _fds.Add(new Native.PollFd { Fd = _back.Fd, Events = Native.POLLIN });
+        if (_touch is not null) _fds.Add(new Native.PollFd { Fd = _touch.Fd, Events = Native.POLLIN });
+        if (_uhid is not null) _fds.Add(new Native.PollFd { Fd = _uhid.Fd, Events = Native.POLLIN });
+        if (_imu is not null) _fds.Add(new Native.PollFd { Fd = _imu.Fd, Events = Native.POLLIN });
+    }
+
+    private void ProcessGamepad(Native.InputEvent e)
+    {
+        const ushort EV_KEY = 1;
+        const ushort EV_ABS = 3;
+        if (e.Type == EV_KEY)
+        {
+            var pressed = e.Value != 0;
+            switch (e.Code)
+            {
+                case 0x130: _state.A = pressed; break; // BTN_A
+                case 0x131: _state.B = pressed; break;
+                case 0x133: _state.X = pressed; break;
+                case 0x134: _state.Y = pressed; break;
+                case 0x136: _state.Lb = pressed; break;
+                case 0x137: _state.Rb = pressed; break;
+                case 0x13A: _state.Select = pressed; break;
+                case 0x13B: _state.Start = pressed; break;
+                case 0x13C: _state.Mode = pressed; break;
+                case 0x13D: _state.Ls = pressed; break;
+                case 0x13E: _state.Rs = pressed; break;
+                case 0x220: _state.HatY = pressed ? -1f : 0f; break;
+                case 0x221: _state.HatY = pressed ? 1f : 0f; break;
+                case 0x222: _state.HatX = pressed ? -1f : 0f; break;
+                case 0x223: _state.HatX = pressed ? 1f : 0f; break;
+            }
+        }
+        else if (e.Type == EV_ABS)
+        {
+            switch (e.Code)
+            {
+                case 0x00: _state.LsX = NormalizeStick(e.Code, e.Value); break;
+                case 0x01: _state.LsY = NormalizeStick(e.Code, e.Value); break;
+                case 0x03: _state.RsX = NormalizeStick(e.Code, e.Value); break;
+                case 0x04: _state.RsY = NormalizeStick(e.Code, e.Value); break;
+                case 0x02: _state.Lt = NormalizeTrigger(e.Code, e.Value); break; // ABS_Z
+                case 0x05: _state.Rt = NormalizeTrigger(e.Code, e.Value); break; // ABS_RZ
+                case 0x10: _state.HatX = Math.Clamp(e.Value, -1, 1); break;
+                case 0x11: _state.HatY = Math.Clamp(e.Value, -1, 1); break;
+            }
+        }
+    }
+
+    private void ProcessBackButton(Native.InputEvent e)
+    {
+        if (e.Type != 1) return;
+        var pressed = e.Value != 0;
+        switch (e.Code)
+        {
+            case 99: // KEY_SYSRQ
+            case 183: // KEY_F13
+            case 184: // KEY_F14
+            case 190: // KEY_F20
+            case 38: // KEY_L
+                _state.ExtraL1 = pressed;
+                break;
+            case 119: // KEY_PAUSE
+            case 185: // KEY_F15
+            case 191: // KEY_F21
+            case 39: // KEY_R
+                _state.ExtraR1 = pressed;
+                break;
+        }
+    }
+
+    private void ProcessTouchpad(Native.InputEvent e)
+    {
+        if (e.Type == 1)
+        {
+            var pressed = e.Value != 0;
+            switch (e.Code)
+            {
+                case 0x145: // BTN_TOOL_FINGER
+                case 0x14A: // BTN_TOUCH
+                    _state.TouchActive = pressed;
+                    break;
+                case 0x110: // BTN_MOUSE
+                    _state.TouchpadClick = pressed;
+                    break;
+                case 0x111: // BTN_RIGHT
+                    break;
+            }
+        }
+        else if (e.Type == 3)
+        {
+            if (e.Code == 0x00) _state.TouchX = NormalizeTouch(0x00, e.Value);
+            else if (e.Code == 0x01) _state.TouchY = NormalizeTouch(0x01, e.Value);
+        }
+    }
+
+    private void ProcessOutputReport(byte[] data)
+    {
+        if (data.Length < 6 || data[0] != 0x02 || _gamepad is null) return;
+        var flag0 = data[1];
+        var flag2 = data.Length > 39 ? data[39] : (byte)0;
+        if ((flag0 & 0x01) != 0 || (flag2 & 0x04) != 0)
+        {
+            var right = data[3];
+            var left = data[4];
+            var scale = (flag0 & 0x01) != 0 ? 2 : 1;
+            var strong = (ushort)Math.Clamp(left * 257 * scale, 0, 65535);
+            var weak = (ushort)Math.Clamp(right * 257 * scale, 0, 65535);
+            _gamepad.UploadRumble(strong, weak);
+        }
+    }
+
+    private void ProcessImu()
+    {
+        if (_imu is null) return;
+        while (_imu.Read(out var raw))
+        {
+            _state.GyroX = (float)(-raw.GyroY);
+            _state.GyroY = (float)(-raw.GyroZ);
+            _state.GyroZ = (float)(-raw.GyroX);
+            _state.AccelX = (float)(-raw.AccelY);
+            _state.AccelY = (float)(-raw.AccelZ);
+            _state.AccelZ = (float)(-raw.AccelX);
+            _state.ImuTimestampNs = raw.TimestampNs;
+            UpdateOrientation(raw.TimestampNs);
+        }
+    }
+
+    private void UpdateOrientation(long timestampNs)
+    {
+        var dt = _lastImuNs > 0 ? (timestampNs - _lastImuNs) / 1_000_000_000.0 : 1.0 / 400.0;
+        _lastImuNs = timestampNs;
+        if (dt <= 0 || dt > 0.1) dt = 1.0 / 400.0;
+
+        var omega = new Vector3(_state.GyroX, _state.GyroY, _state.GyroZ);
+        var accel = new Vector3(_state.AccelX, _state.AccelY, _state.AccelZ);
+
+        var rollAcc = _roll;
+        var pitchAcc = _pitch;
+        var up = Vector3.UnitY;
+        if (accel.LengthSquared() > 0.25f)
+        {
+            up = Vector3.Normalize(accel);
+            rollAcc = MathF.Atan2(up.X, MathF.Sqrt(up.Y * up.Y + up.Z * up.Z));
+            pitchAcc = MathF.Atan2(-up.Z, MathF.Sqrt(up.X * up.X + up.Y * up.Y));
+        }
+
+        if (!_tiltInitialized && accel.LengthSquared() > 0.25f)
+        {
+            _roll = rollAcc;
+            _pitch = pitchAcc;
+            _tiltInitialized = true;
+        }
+        else
+        {
+            // Gravity gives a stable tilt reference; the gyro drives yaw.
+            _roll = _roll * 0.90f + rollAcc * 0.10f;
+            _pitch = _pitch * 0.90f + pitchAcc * 0.10f;
+            _yaw += Vector3.Dot(omega, up) * (float)dt;
+            if (_yaw > MathF.PI) _yaw -= 2 * MathF.PI;
+            if (_yaw < -MathF.PI) _yaw += 2 * MathF.PI;
+        }
+
+        _orientation = Quaternion.Normalize(Quaternion.CreateFromYawPitchRoll(_yaw, _pitch, _roll));
+
+        var now = Stopwatch.GetTimestamp();
+        if (now - _lastGyroPublishTicks < Stopwatch.Frequency / 60) return;
+        _lastGyroPublishTicks = now;
+
+        var q = _orientation;
+        var roll = Math.Atan2(2 * (q.W * q.X + q.Y * q.Z), 1 - 2 * (q.X * q.X + q.Y * q.Y)) * 180 / Math.PI;
+        var sinPitch = Math.Clamp(2 * (q.W * q.Y - q.Z * q.X), -1, 1);
+        var pitch = Math.Asin(sinPitch) * 180 / Math.PI;
+        var yaw = Math.Atan2(2 * (q.W * q.Z + q.X * q.Y), 1 - 2 * (q.Y * q.Y + q.Z * q.Z)) * 180 / Math.PI;
+        _gyro.Set(new GyroPreview
+        {
+            TimestampMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+            W = q.W,
+            X = q.X,
+            Y = q.Y,
+            Z = q.Z,
+            RollDeg = roll,
+            PitchDeg = pitch,
+            YawDeg = yaw,
+            GyroX = _state.GyroX * 180 / Math.PI,
+            GyroY = _state.GyroY * 180 / Math.PI,
+            GyroZ = _state.GyroZ * 180 / Math.PI,
+            AccelX = _state.AccelX,
+            AccelY = _state.AccelY,
+            AccelZ = _state.AccelZ
+        });
+    }
+
+    private float NormalizeStick(int code, int value)
+    {
+        if (_gamepad is null) return 0;
+        var info = _gamepad.GetAbsInfo(code);
+        if (info is null) return 0;
+        var min = info.Value.Minimum;
+        var max = info.Value.Maximum;
+        var center = (min + max) / 2.0;
+        var scale = value >= center ? Math.Max(1, max - center) : Math.Max(1, center - min);
+        var v = (float)((value - center) / scale);
+        var dz = _cfg.StickDeadzonePercent / 100f;
+        if (Math.Abs(v) < dz) return 0;
+        v = Math.Sign(v) * (Math.Abs(v) - dz) / (1 - dz);
+        return Math.Clamp(v, -1f, 1f);
+    }
+
+    private float NormalizeTrigger(int code, int value)
+    {
+        if (_gamepad is null) return 0;
+        var info = _gamepad.GetAbsInfo(code);
+        if (info is null) return 0;
+        var min = info.Value.Minimum;
+        var max = info.Value.Maximum;
+        if (max <= min) return 0;
+        return Math.Clamp((value - min) / (float)(max - min), 0, 1);
+    }
+
+    private float NormalizeTouch(int code, int value)
+    {
+        if (_touch is null) return 0;
+        var info = _touch.GetAbsInfo(code);
+        if (info is null) return 0;
+        var min = info.Value.Minimum;
+        var max = info.Value.Maximum;
+        if (max <= min) return 0;
+        return Math.Clamp((value - min) / (float)(max - min), 0, 1);
+    }
+
+    private static string? FindGamepad()
+    {
+        foreach (var d in Sysfs.InputDevices())
+            if (d.Vendor == 0x045E && d.Product == 0x028E) return d.Event;
+        return null;
+    }
+
+    private static string? FindBackButtons()
+    {
+        foreach (var d in Sysfs.InputDevices())
+        {
+            if (d.Vendor != 0x2F24 || d.Product != 0x0135) continue;
+            if (Sysfs.InputHasKey(d.Event, 99) || Sysfs.InputHasKey(d.Event, 119) ||
+                Sysfs.InputHasKey(d.Event, 190) || Sysfs.InputHasKey(d.Event, 191))
+                return d.Event;
+        }
+        return null;
+    }
+
+    private static string? FindTouchpad()
+    {
+        foreach (var d in Sysfs.InputDevices())
+        {
+            if (d.Vendor != 0x0911 || d.Product != 0x5288) continue;
+            var dev = EvdevDevice.Open(d.Event);
+            if (dev is null) continue;
+            var ok = dev.GetAbsInfo(0x00) is not null && dev.GetAbsInfo(0x01) is not null;
+            dev.Dispose();
+            if (ok) return d.Event;
+        }
+        return null;
+    }
+
+    private static string ReadMachineId()
+    {
+        try
+        {
+            var id = File.ReadAllText("/etc/machine-id").Trim();
+            return "gpdcc-" + (id.Length > 12 ? id[..12] : id);
+        }
+        catch { return "gpdcc-000000000000"; }
+    }
+
+    private void SetStatus(ControllerStatus status) => _hub.SetController(status);
+
+    public void Dispose()
+    {
+        try { _uhid?.Dispose(); } catch { }
+        try { _imu?.Dispose(); } catch { }
+        try { _touch?.Dispose(); } catch { }
+        try { _back?.Dispose(); } catch { }
+        try { _gamepad?.Dispose(); } catch { }
+        _gyro.Set(null);
+        _uhid = null;
+        _imu = null;
+        _touch = null;
+        _back = null;
+        _gamepad = null;
+    }
+}

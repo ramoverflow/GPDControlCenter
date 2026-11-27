@@ -1,0 +1,21 @@
+# old HHD reference, local only
+bak/
+
+# .NET
+bin/
+obj/
+artifacts/
+dist/
+*.user
+*.suo
+
+# RPM build
+rpmbuild/
+*.rpm
+
+# UI/build outputs
+publish/
+
+# local build/dev
+.build/
+.dev/

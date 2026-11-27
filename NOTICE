@@ -1,0 +1,15 @@
+GPD Control Center is an independent C# implementation.
+
+Hardware protocol and behavior references (no source code copied):
+
+- Handheld Daemon (LGPL-2.1-or-later) — GPD behavior reference.
+- GPD-LinuxControls (MIT) — WinControls protocol reference.
+- OpenWinControls / libOpenWinControls (GPL-3.0) — WinControls behavior reference.
+- pyWinControls (GPL-3.0) — WinControls protocol reference.
+- SDL3 (zlib) — optional diagnostics reference.
+- Linux kernel HID/evdev/UHID/IIO interfaces — platform documentation.
+
+The DualSense HID report layout and WinControls register offsets are functional
+interface data, implemented independently for this project.
+
+A Product Made By Deepseek+OpenCode

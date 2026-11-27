@@ -1,0 +1,96 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:GPDControl.Desktop.ViewModels"
+             x:Class="GPDControl.Desktop.Views.DashboardView"
+             x:DataType="vm:DashboardViewModel"
+             x:CompileBindings="True">
+  <ScrollViewer>
+    <StackPanel Spacing="16">
+      <StackPanel Spacing="4">
+        <TextBlock Text="概览" Classes="h1" />
+        <TextBlock Text="CPU / GPU / 风扇 / 电池实时状态" Classes="muted" />
+      </StackPanel>
+
+      <Grid ColumnDefinitions="*,*,*" ColumnSpacing="14">
+        <Border Grid.Column="0" Classes="card">
+          <StackPanel Spacing="10">
+            <TextBlock Text="CPU" Classes="h2" />
+            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="8">
+              <TextBlock Text="温度" Classes="muted" />
+              <TextBlock Grid.Column="1" Text="{Binding CpuTemp}" FontWeight="SemiBold" />
+              <TextBlock Grid.Row="1" Text="占用" Classes="muted" />
+              <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding CpuUsage}" />
+              <TextBlock Grid.Row="2" Text="频率" Classes="muted" />
+              <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding CpuFreq}" />
+              <TextBlock Grid.Row="3" Text="功耗" Classes="muted" />
+              <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding CpuPower}" />
+            </Grid>
+          </StackPanel>
+        </Border>
+
+        <Border Grid.Column="1" Classes="card">
+          <StackPanel Spacing="10">
+            <TextBlock Text="GPU" Classes="h2" />
+            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="8">
+              <TextBlock Text="温度" Classes="muted" />
+              <TextBlock Grid.Column="1" Text="{Binding GpuTemp}" FontWeight="SemiBold" />
+              <TextBlock Grid.Row="1" Text="占用" Classes="muted" />
+              <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding GpuUsage}" />
+              <TextBlock Grid.Row="2" Text="频率" Classes="muted" />
+              <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding GpuFreq}" />
+              <TextBlock Grid.Row="3" Text="功耗" Classes="muted" />
+              <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding GpuPower}" />
+            </Grid>
+          </StackPanel>
+        </Border>
+
+        <Border Grid.Column="2" Classes="card">
+          <StackPanel Spacing="10">
+            <TextBlock Text="散热与电源" Classes="h2" />
+            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="8">
+              <TextBlock Text="风扇" Classes="muted" />
+              <TextBlock Grid.Column="1" Text="{Binding FanRpm}" FontWeight="SemiBold" />
+              <TextBlock Grid.Row="1" Text="PWM" Classes="muted" />
+              <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding FanPwm}" />
+              <TextBlock Grid.Row="2" Text="电池" Classes="muted" />
+              <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Battery}" />
+              <TextBlock Grid.Row="3" Text="电池功耗" Classes="muted" />
+              <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding BatteryPower}" />
+            </Grid>
+          </StackPanel>
+        </Border>
+      </Grid>
+
+      <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
+        <Border Grid.Column="0" Classes="card">
+          <StackPanel Spacing="10">
+            <TextBlock Text="系统状态" Classes="h2" />
+            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="8">
+              <TextBlock Text="TDP" Classes="muted" />
+              <TextBlock Grid.Column="1" Text="{Binding Tdp}" />
+              <TextBlock Grid.Row="1" Text="风扇模式" Classes="muted" />
+              <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding FanState}" />
+              <TextBlock Grid.Row="2" Text="控制器" Classes="muted" />
+              <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Controller}" />
+              <TextBlock Grid.Row="3" Text="电源" Classes="muted" />
+              <TextBlock Grid.Row="3" Grid.Column="1" Text="AC / 电池" />
+            </Grid>
+          </StackPanel>
+        </Border>
+
+        <Border Grid.Column="1" Classes="card">
+          <StackPanel Spacing="10">
+            <TextBlock Text="内存" Classes="h2" />
+            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" RowSpacing="8">
+              <TextBlock Text="系统内存" Classes="muted" />
+              <TextBlock Grid.Column="1" Text="{Binding Memory}" />
+              <TextBlock Grid.Row="1" Text="显存" Classes="muted" />
+              <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Vram}" />
+            </Grid>
+            <TextBlock Text="{Binding DeviceInfo}" Classes="muted" TextWrapping="Wrap" Margin="0,8,0,0" />
+          </StackPanel>
+        </Border>
+      </Grid>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

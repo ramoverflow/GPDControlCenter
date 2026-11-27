@@ -1,0 +1,75 @@
+# GPD Control Center
+
+A focused Linux control center for the **GPD Win Max 2 (G1619-04, Ryzen 7 7840U)**.
+
+GPD Control Center replaces the vendor utility workflow with a native .NET 11
+cluster:
+
+- **GPDControl.Daemon** — root systemd service. Owns controller emulation,
+  WinControls, TDP/ALIB, fan curves, monitoring and screen brightness.
+- **GPDControl.Desktop** — Avalonia 12 desktop UI. Talks to the daemon over a
+  local Unix socket and never runs as root.
+
+## Features
+
+- **TDP** — ALIB limits, Quiet/Balanced/Performance/Custom presets, Boost,
+  temperature target, 4–28 W (advanced up to 32 W).
+- **Fan** — firmware auto, full speed, or smooth manual Edge/Tctl curves.
+- **Controller** — DualSense Edge emulation with gyro, touchpad, back buttons,
+  rumble passthrough; Xbox 360 uinput fallback.
+- **Gyro preview** — live 3D cuboid with X/Y/Z axes, driven by the real IMU.
+  Tilt follows the accelerometer and yaw follows the gyro.
+- **WinControls** — mouse mode, trigger mapping, L4/R4, vibration, deadzones;
+  original configuration is backed up before the first write.
+- **Monitoring** — CPU/GPU temperature, usage, clocks, package power, fan RPM,
+  battery, VRAM.
+- **Screen brightness** — direct `amdgpu_bl1` control.
+- **Volume** — PipeWire/WirePlumber via `wpctl` from the desktop UI.
+
+SteamOS overlays, Decky TDP integration, gamepad QAM chords, other handheld
+vendors and keyboard backlight control are intentionally out of scope.
+
+## Install
+
+Build artifacts and the RPM:
+
+```bash
+./scripts/build-rpm.sh
+sudo ./scripts/install-rpm.sh
+```
+
+`install-rpm.sh` stops the old Handheld Daemon service if present, installs the
+RPM, creates the `gpdcc` group and enables `gpd-daemon`. Add your desktop user
+to the group once:
+
+```bash
+sudo usermod -aG gpdcc "$USER"
+```
+
+Log out/in (or reboot) so the UI can open the daemon socket.
+
+## Build
+
+Requirements: .NET 11 SDK, clang, zlib-devel, rpm-build.
+
+```bash
+dotnet publish src/GPDControl.Daemon -c Release -r linux-x64 -p:PublishAot=true -o artifacts/daemon
+dotnet publish src/GPDControl.Desktop -c Release -r linux-x64 -p:PublishAot=true -o artifacts/desktop
+```
+
+## Notes
+
+- Supported device: `G1619-04` only. The daemon reports an unsupported-device
+  status instead of writing hardware on other machines.
+- WinControls writes the GPD EC configuration and restarts the controller for
+  a few seconds. A raw backup is stored in `/var/lib/gpd-control-center/`.
+- Fan control restores the firmware automatic mode when the daemon stops.
+- `acpi_call`, `iio-trig-hrtimer` and `gpd_fan` kernel modules are required.
+  They are expected to be provided by the distribution or DKMS; they are not
+  bundled in the RPM.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
+
+A Product Made By Deepseek+OpenCode
