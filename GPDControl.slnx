@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/GPDControl.Daemon/GPDControl.Daemon.csproj" />
+  <Project Path="src/GPDControl.Desktop/GPDControl.Desktop.csproj" />
+</Solution>
