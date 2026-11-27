@@ -19,6 +19,9 @@ public sealed class DaemonClient : IDisposable
     private int _nextId;
     private volatile bool _connected;
     private string _lastError = "";
+    private volatile bool _gyroWanted;
+    private bool _gyroSent;
+    private readonly SemaphoreSlim _gyroLock = new(1, 1);
 
     public event Action<Snapshot>? SnapshotReceived;
     public event Action<Metrics>? MetricsReceived;
@@ -69,6 +72,7 @@ public sealed class DaemonClient : IDisposable
         _stream = stream;
         _reader = reader;
         _writer = writer;
+        _gyroSent = false;
         _connected = true;
         ConnectionChanged?.Invoke("已连接");
         _ = Task.Run(() => ReadLoopAsync(reader, ct), ct);
@@ -85,6 +89,13 @@ public sealed class DaemonClient : IDisposable
         }
         await RequestWithParamsAsync(Methods.Subscribe, new SubscribeRequest { Metrics = true, State = true, Input = false },
             AppJsonContext.Default.SubscribeRequest, AppJsonContext.Default.Boolean, ct);
+
+        // A reconnect creates a fresh daemon-side client, so restore the gyro
+        // subscription if the controller page is currently active.
+        if (_gyroWanted)
+        {
+            try { await SubscribeGyroAsync(true, ct); } catch { }
+        }
     }
 
     private async Task ReadLoopAsync(StreamReader reader, CancellationToken ct)
@@ -150,6 +161,7 @@ public sealed class DaemonClient : IDisposable
         finally
         {
             _connected = false;
+            _gyroSent = false;
             ConnectionChanged?.Invoke($"已断开: {_lastError}");
             foreach (var kv in _pending)
                 kv.Value.TrySetException(new InvalidOperationException("Daemon disconnected"));
@@ -223,9 +235,25 @@ public sealed class DaemonClient : IDisposable
     public Task<ControllerStatus?> RestartControllerAsync(CancellationToken ct = default)
         => RequestAsync(Methods.RestartController, null, AppJsonContext.Default.ControllerStatus, ct);
 
-    public Task<bool> SubscribeGyroAsync(bool enabled, CancellationToken ct = default)
-        => RequestWithParamsAsync(Methods.SubscribeGyro, new SubscribeGyroRequest { Enabled = enabled },
-            AppJsonContext.Default.SubscribeGyroRequest, AppJsonContext.Default.Boolean, ct);
+    public async Task<bool> SubscribeGyroAsync(bool enabled, CancellationToken ct = default)
+    {
+        // Remember the desired state across reconnects and serialize the actual
+        // requests so rapid page switches cannot reorder true/false and leave
+        // the preview frozen.
+        _gyroWanted = enabled;
+        await _gyroLock.WaitAsync(ct);
+        try
+        {
+            if (!_connected) return false;
+            var target = _gyroWanted;
+            if (_gyroSent == target) return true;
+            var ok = await RequestWithParamsAsync(Methods.SubscribeGyro, new SubscribeGyroRequest { Enabled = target },
+                AppJsonContext.Default.SubscribeGyroRequest, AppJsonContext.Default.Boolean, ct);
+            if (ok) _gyroSent = target;
+            return ok;
+        }
+        finally { _gyroLock.Release(); }
+    }
 
     public async Task<LogsResult?> GetLogsAsync(int limit = 200, CancellationToken ct = default)
     {
@@ -243,6 +271,7 @@ public sealed class DaemonClient : IDisposable
         _stream = null;
         _socket = null;
         _connected = false;
+        _gyroSent = false;
     }
 
     public void Dispose()

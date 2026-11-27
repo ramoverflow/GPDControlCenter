@@ -45,6 +45,18 @@ public partial class ControllerViewModel : PageViewModel
     [ObservableProperty] private string _gyroAngles = "体感未启动";
     [ObservableProperty] private string _gyroRates = "";
 
+    public bool ShowGyroControls => IsDualSense && GyroEnabled;
+
+    public string GyroMapSummary
+    {
+        get
+        {
+            static string Axis(GyroAxisOption? option, bool invert)
+                => (invert ? "-" : "") + (option?.Label ?? "?");
+            return $"当前映射：X←{Axis(GyroXSource, GyroXInvert)}  Y←{Axis(GyroYSource, GyroYInvert)}  Z←{Axis(GyroZSource, GyroZInvert)}";
+        }
+    }
+
     public IReadOnlyList<ControllerModeOption> Modes { get; } = new[]
     {
         new ControllerModeOption(ControllerMode.DualSense, "DualSense Edge（蓝牙/体感）"),
@@ -78,7 +90,20 @@ public partial class ControllerViewModel : PageViewModel
     partial void OnSelectedModeChanged(ControllerModeOption? value)
     {
         IsDualSense = value?.Value == ControllerMode.DualSense;
+        OnPropertyChanged(nameof(ShowGyroControls));
     }
+
+    partial void OnGyroEnabledChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ShowGyroControls));
+    }
+
+    partial void OnGyroXSourceChanged(GyroAxisOption? value) => OnPropertyChanged(nameof(GyroMapSummary));
+    partial void OnGyroYSourceChanged(GyroAxisOption? value) => OnPropertyChanged(nameof(GyroMapSummary));
+    partial void OnGyroZSourceChanged(GyroAxisOption? value) => OnPropertyChanged(nameof(GyroMapSummary));
+    partial void OnGyroXInvertChanged(bool value) => OnPropertyChanged(nameof(GyroMapSummary));
+    partial void OnGyroYInvertChanged(bool value) => OnPropertyChanged(nameof(GyroMapSummary));
+    partial void OnGyroZInvertChanged(bool value) => OnPropertyChanged(nameof(GyroMapSummary));
 
     public ControllerViewModel(DaemonClient client) : base(client)
     {

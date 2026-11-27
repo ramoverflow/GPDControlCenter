@@ -248,12 +248,23 @@ cleans the IIO trigger. If a process is SIGKILLed, the next start cleans the sta
   and the 3D preview.
 - This unit defaults to **Y inverted** because its intuitive yaw direction is
   opposite to the raw axis. The UI can override it.
-- Daemon computes a stable orientation from accelerometer tilt + gyro yaw.
+- Daemon integrates the **mapped** gyro rates as a quaternion and applies an
+  accelerometer up-vector correction that leaves yaw untouched. A persistent
+  180° disagreement re-seeds the tilt instead of freezing the cuboid upside
+  down. Because all three mapped axes drive the integration, changing
+  source/invert visibly changes the preview.
 - It publishes `GyroPreview` (quaternion + Euler + rates + accel) at ~60 Hz only
-  while a client subscribes.
+  while a client subscribes. Euler extraction follows the System.Numerics
+  Y-up `CreateFromYawPitchRoll(yaw, pitch, roll)` convention.
 - UI Controller page subscribes on activation and unsubscribes on deactivation.
+  `DaemonClient` remembers the desired subscription and restores it after a
+  reconnect; requests are serialized so page-switch races cannot leave the
+  preview frozen.
 - `GyroCuboid` draws a software-projected rectangular cuboid and X/Y/Z axes:
   X red, Y green, Z blue.
+- The gravity correction must right-multiply the **inverse** body-frame rotation
+  (`q * axisAngle(error, -angle)`). Using the positive angle pushes the
+  predicted up away from the accelerometer and causes 180° flips/re-seeds.
 - If an axis is visually inverted, adjust the mapping in
   `ControllerPipeline.ProcessImu` / `UpdateOrientation`, not the UI projection.
 

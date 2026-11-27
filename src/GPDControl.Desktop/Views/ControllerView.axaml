@@ -31,12 +31,12 @@
 
             <CheckBox Content="启用体感（IMU）" IsChecked="{Binding GyroEnabled}" IsVisible="{Binding IsDualSense}" />
 
-            <StackPanel Spacing="6" IsVisible="{Binding IsDualSense}">
+            <StackPanel Spacing="6" IsVisible="{Binding ShowGyroControls}">
               <TextBlock Text="IMU 采样率" Classes="muted" />
               <ComboBox ItemsSource="{Binding ImuRates}" SelectedItem="{Binding ImuHz}" HorizontalAlignment="Stretch" />
             </StackPanel>
 
-            <Border Background="{StaticResource Bg2}" CornerRadius="8" Padding="10" IsVisible="{Binding IsDualSense}">
+            <Border Background="{StaticResource Bg2}" CornerRadius="8" Padding="10" IsVisible="{Binding ShowGyroControls}">
               <StackPanel Spacing="8">
                 <TextBlock Text="体感轴映射（陀螺仪）" FontWeight="SemiBold" />
                 <Grid ColumnDefinitions="42,*,58" RowDefinitions="Auto,Auto,Auto" RowSpacing="6" ColumnSpacing="6">
@@ -68,10 +68,11 @@
                   </ComboBox>
                   <CheckBox Grid.Row="2" Grid.Column="2" Content="翻转" IsChecked="{Binding GyroZInvert}" />
                 </Grid>
+                <TextBlock Text="{Binding GyroMapSummary}" FontWeight="SemiBold" />
                 <StackPanel Orientation="Horizontal" Spacing="8">
                   <Button Content="恢复默认轴映射" Command="{Binding ResetGyroAxesCommand}" Classes="secondary" />
                 </StackPanel>
-                <TextBlock Text="默认 X→X、Y→Y、Z→Z，本机默认翻转 Y。若某轴方向仍相反，调整对应来源或勾选“翻转”后应用。此设置同时影响 DualSense 输出和 3D 预览。" Classes="muted" TextWrapping="Wrap" />
+                <TextBlock Text="默认 X→X、Y→Y、Z→Z，本机默认翻转 Y。若某轴方向仍相反，调整对应来源或勾选“翻转”后应用。应用后转动设备，3D 预览会按映射后的轴旋转；此设置同时影响 DualSense 输出和 3D 预览。" Classes="muted" TextWrapping="Wrap" />
               </StackPanel>
             </Border>
 
@@ -136,7 +137,7 @@
               <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding BackButtonsText}" />
             </Grid>
 
-            <StackPanel Spacing="12" IsVisible="{Binding IsDualSense}">
+            <StackPanel Spacing="12" IsVisible="{Binding ShowGyroControls}">
               <Border Height="1" Background="{StaticResource Bg3}" Margin="0,4" />
               <Grid ColumnDefinitions="*,Auto">
                 <TextBlock Text="体感预览" Classes="h2" />

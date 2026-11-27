@@ -12,10 +12,8 @@ public sealed class ControllerPipeline : IDisposable
     private readonly CancellationToken _ct;
     private readonly GyroState _gyro;
     private Quaternion _orientation = Quaternion.Identity;
-    private float _roll;
-    private float _pitch;
-    private float _yaw;
-    private bool _tiltInitialized;
+    private bool _orientationInitialized;
+    private long _tiltInvalidSinceNs;
     private long _lastImuNs;
     private long _lastGyroPublishTicks;
 
@@ -89,6 +87,8 @@ public sealed class ControllerPipeline : IDisposable
         _state.NintendoAb = _cfg.NintendoAb;
         _lastImuNs = 0;
         _orientation = Quaternion.Identity;
+        _orientationInitialized = false;
+        _tiltInvalidSinceNs = 0;
         _gyro.Set(null);
         BuildPollList();
         var reportHz = _imu is not null ? Math.Clamp(_cfg.ImuHz, 100, 800) : 125;
@@ -339,47 +339,74 @@ public sealed class ControllerPipeline : IDisposable
         var dt = _lastImuNs > 0 ? (timestampNs - _lastImuNs) / 1_000_000_000.0 : 1.0 / 400.0;
         _lastImuNs = timestampNs;
         if (dt <= 0 || dt > 0.1) dt = 1.0 / 400.0;
+        dt = Math.Clamp(dt, 1.0 / 2000.0, 0.05);
 
         var omega = new Vector3(_state.GyroX, _state.GyroY, _state.GyroZ);
         var accel = new Vector3(_state.AccelX, _state.AccelY, _state.AccelZ);
 
-        var rollAcc = _roll;
-        var pitchAcc = _pitch;
-        var up = Vector3.UnitY;
+        // Establish the initial body -> world rotation from gravity. The world
+        // frame uses +Y as up, matching the DualSense/controller convention.
+        if (!_orientationInitialized && accel.LengthSquared() > 0.25f)
+        {
+            _orientation = FromToRotation(accel, Vector3.UnitY);
+            _orientationInitialized = true;
+            _tiltInvalidSinceNs = 0;
+        }
+
+        // Integrate the mapped body rates (rad/s). Right-multiplying applies the
+        // delta in the body frame, so every mapped axis drives the preview.
+        var rate = omega.Length();
+        if (rate > 0.0001f)
+        {
+            var delta = Quaternion.CreateFromAxisAngle(omega / rate, rate * (float)dt);
+            _orientation = Quaternion.Normalize(_orientation * delta);
+        }
+
+        // Gravity correction removes drift without touching yaw: the correction
+        // axis is horizontal. Recover from a rare 180-degree up-vector ambiguity
+        // by re-seeding the tilt if the disagreement persists.
         if (accel.LengthSquared() > 0.25f)
         {
-            up = Vector3.Normalize(accel);
-            rollAcc = MathF.Atan2(up.X, MathF.Sqrt(up.Y * up.Y + up.Z * up.Z));
-            pitchAcc = MathF.Atan2(-up.Z, MathF.Sqrt(up.X * up.X + up.Y * up.Y));
+            var measuredUp = Vector3.Normalize(accel);
+            var predictedUp = Vector3.Transform(Vector3.UnitY, Quaternion.Conjugate(_orientation));
+            var alignment = Vector3.Dot(predictedUp, measuredUp);
+            if (alignment < -0.5f)
+            {
+                if (_tiltInvalidSinceNs == 0) _tiltInvalidSinceNs = timestampNs;
+                else if ((timestampNs - _tiltInvalidSinceNs) / 1_000_000_000.0 > 0.3)
+                {
+                    Logger.Debug($"Gyro preview: re-seeding tilt (alignment {alignment:F2})");
+                    _orientation = FromToRotation(measuredUp, Vector3.UnitY);
+                    _tiltInvalidSinceNs = 0;
+                }
+            }
+            else
+            {
+                _tiltInvalidSinceNs = 0;
+                var error = Vector3.Cross(predictedUp, measuredUp);
+                var errorLength = error.Length();
+                if (errorLength > 1e-5f)
+                {
+                    const float gain = 2.5f;
+                    var angle = MathF.Min(errorLength * gain * (float)dt, 0.35f);
+                    // Body-frame correction: right-multiplying by the inverse
+                    // rotation moves the predicted up toward the measured up.
+                    var correction = Quaternion.CreateFromAxisAngle(error / errorLength, -angle);
+                    _orientation = Quaternion.Normalize(_orientation * correction);
+                }
+            }
         }
-
-        if (!_tiltInitialized && accel.LengthSquared() > 0.25f)
-        {
-            _roll = rollAcc;
-            _pitch = pitchAcc;
-            _tiltInitialized = true;
-        }
-        else
-        {
-            // Gravity gives a stable tilt reference; the gyro drives yaw.
-            _roll = _roll * 0.90f + rollAcc * 0.10f;
-            _pitch = _pitch * 0.90f + pitchAcc * 0.10f;
-            _yaw += Vector3.Dot(omega, up) * (float)dt;
-            if (_yaw > MathF.PI) _yaw -= 2 * MathF.PI;
-            if (_yaw < -MathF.PI) _yaw += 2 * MathF.PI;
-        }
-
-        _orientation = Quaternion.Normalize(Quaternion.CreateFromYawPitchRoll(_yaw, _pitch, _roll));
 
         var now = Stopwatch.GetTimestamp();
         if (now - _lastGyroPublishTicks < Stopwatch.Frequency / 60) return;
         _lastGyroPublishTicks = now;
 
         var q = _orientation;
-        var roll = Math.Atan2(2 * (q.W * q.X + q.Y * q.Z), 1 - 2 * (q.X * q.X + q.Y * q.Y)) * 180 / Math.PI;
-        var sinPitch = Math.Clamp(2 * (q.W * q.Y - q.Z * q.X), -1, 1);
+        // System.Numerics uses Y-up with CreateFromYawPitchRoll(yaw, pitch, roll).
+        var roll = Math.Atan2(2 * (q.X * q.Y + q.W * q.Z), 1 - 2 * (q.X * q.X + q.Z * q.Z)) * 180 / Math.PI;
+        var sinPitch = Math.Clamp(2 * (q.W * q.X - q.Y * q.Z), -1, 1);
         var pitch = Math.Asin(sinPitch) * 180 / Math.PI;
-        var yaw = Math.Atan2(2 * (q.W * q.Z + q.X * q.Y), 1 - 2 * (q.Y * q.Y + q.Z * q.Z)) * 180 / Math.PI;
+        var yaw = Math.Atan2(2 * (q.X * q.Z + q.W * q.Y), 1 - 2 * (q.X * q.X + q.Y * q.Y)) * 180 / Math.PI;
         _gyro.Set(new GyroPreview
         {
             TimestampMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
@@ -408,6 +435,22 @@ public sealed class ControllerPipeline : IDisposable
             _ => x
         };
         return invert ? -value : value;
+    }
+
+    private static Quaternion FromToRotation(Vector3 from, Vector3 to)
+    {
+        from = Vector3.Normalize(from);
+        to = Vector3.Normalize(to);
+        var dot = Math.Clamp(Vector3.Dot(from, to), -1f, 1f);
+        if (dot > 0.99999f) return Quaternion.Identity;
+        if (dot < -0.99999f)
+        {
+            var axis = Vector3.Normalize(Vector3.Cross(from,
+                MathF.Abs(from.X) < 0.9f ? Vector3.UnitX : Vector3.UnitY));
+            return Quaternion.CreateFromAxisAngle(axis, MathF.PI);
+        }
+        var normal = Vector3.Normalize(Vector3.Cross(from, to));
+        return Quaternion.CreateFromAxisAngle(normal, MathF.Acos(dot));
     }
 
     private float NormalizeStick(int code, int value)
