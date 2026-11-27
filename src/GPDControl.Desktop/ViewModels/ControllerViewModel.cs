@@ -219,7 +219,7 @@ public partial class ControllerViewModel : PageViewModel
         GyroYSource = GyroAxes[1];
         GyroZSource = GyroAxes[2];
         GyroXInvert = false;
-        GyroYInvert = false;
+        GyroYInvert = true;
         GyroZInvert = false;
     }
 
