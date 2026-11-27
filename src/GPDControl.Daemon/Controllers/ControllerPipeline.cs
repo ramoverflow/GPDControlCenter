@@ -283,13 +283,30 @@ public sealed class ControllerPipeline : IDisposable
 
     private void ProcessOutputReport(byte[] data)
     {
-        if (data.Length < 6 || data[0] != 0x02 || _gamepad is null) return;
-        var flag0 = data[1];
-        var flag2 = data.Length > 39 ? data[39] : (byte)0;
+        if (data.Length < 6 || _gamepad is null) return;
+
+        var rep = data;
+        if (data[0] == 0x31)
+        {
+            // Bluetooth DualSense output reports carry a sequence tag after the
+            // report ID. Normalize to the same layout as the USB report.
+            var offset = data[1] == 0x02 ? 2 : 3;
+            if (data.Length <= offset + 2) return;
+            rep = new byte[data.Length - offset + 1];
+            rep[0] = data[0];
+            Array.Copy(data, offset, rep, 1, data.Length - offset);
+        }
+        else if (data[0] != 0x02)
+        {
+            return;
+        }
+
+        var flag0 = rep[1];
+        var flag2 = rep.Length > 39 ? rep[39] : (byte)0;
         if ((flag0 & 0x01) != 0 || (flag2 & 0x04) != 0)
         {
-            var right = data[3];
-            var left = data[4];
+            var right = rep[3];
+            var left = rep[4];
             var scale = (flag0 & 0x01) != 0 ? 2 : 1;
             var strong = (ushort)Math.Clamp(left * 257 * scale, 0, 65535);
             var weak = (ushort)Math.Clamp(right * 257 * scale, 0, 65535);
