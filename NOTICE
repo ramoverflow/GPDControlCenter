@@ -12,4 +12,10 @@ Hardware protocol and behavior references (no source code copied):
 The DualSense HID report layout and WinControls register offsets are functional
 interface data, implemented independently for this project.
 
+Kernel modules required by the daemon are separately licensed GPL code:
+`acpi_call` (GPL-3.0) and `iio-trig-hrtimer` (GPL-2.0) are packaged in the
+separate `gpd-control-center-kmods` RPM. `gpd_fan` is part of the Fedora kernel
+(`kernel-modules-core`). None of that GPL source is part of the MIT userspace
+application.
+
 A Product Made By Deepseek+OpenCode

@@ -15,7 +15,7 @@ public sealed record GyroAxisOption(int Value, string Label);
 public partial class ControllerViewModel : PageViewModel
 {
     public override string Title => "控制器";
-    public override string Subtitle => "DualSense Edge / Xbox / 体感";
+    public override string Subtitle => "DualSense Edge / 兼容 USB / Xbox / 体感";
 
     private bool _loaded;
 
@@ -46,7 +46,8 @@ public partial class ControllerViewModel : PageViewModel
 
     public IReadOnlyList<ControllerModeOption> Modes { get; } = new[]
     {
-        new ControllerModeOption(ControllerMode.DualSense, "DualSense Edge"),
+        new ControllerModeOption(ControllerMode.DualSense, "DualSense Edge（Steam/背键）"),
+        new ControllerModeOption(ControllerMode.DualSenseCompat, "DualSense（Eden/兼容 USB）"),
         new ControllerModeOption(ControllerMode.Xbox, "Xbox 360"),
         new ControllerModeOption(ControllerMode.Disabled, "禁用"),
     };

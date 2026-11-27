@@ -16,7 +16,8 @@ cluster:
   temperature target, 4–28 W (advanced up to 32 W).
 - **Fan** — firmware auto, full speed, or smooth manual Edge/Tctl curves.
 - **Controller** — DualSense Edge emulation with gyro, touchpad, back buttons,
-  rumble passthrough; Xbox 360 uinput fallback.
+  rumble passthrough; a standard USB DualSense compatibility mode for
+  SDL2/Eden; Xbox 360 uinput fallback.
 - **Gyro preview / axis mapping** — live 3D cuboid with X/Y/Z axes, driven by
   the real IMU. Each gyro axis can select its source X/Y/Z and be inverted; this
   applies to both the DualSense report and the preview.
@@ -32,11 +33,30 @@ vendors and keyboard backlight control are intentionally out of scope.
 
 ## Install
 
-Build artifacts and the RPM:
+Build artifacts and both RPMs:
 
 ```bash
 ./scripts/build-rpm.sh
 sudo ./scripts/install-rpm.sh
+```
+
+The install consists of two packages:
+
+- `gpd-control-center` — MIT userspace daemon/UI.
+- `gpd-control-center-kmods` — GPL DKMS sources for `acpi_call` and
+  `iio-trig-hrtimer`. The main package has a hard dependency on it, so a clean
+  install cannot silently lose TDP or gyro.
+
+`gpd-control-center-kmods` builds the modules for the running kernel in its
+`%post` and enables `dkms.service` for future kernel updates. The GPL kernel
+sources are not part of the MIT Git tree; they are shipped in the kmods RPM.
+
+`gpd_fan` is an in-tree Fedora module provided by `kernel-modules-core`. With
+Secure Boot enabled, enroll the DKMS MOK before rebooting:
+
+```bash
+sudo mokutil --import /var/lib/dkms/mok.pub
+sudo reboot
 ```
 
 `install-rpm.sh` stops the old Handheld Daemon service if present, installs the

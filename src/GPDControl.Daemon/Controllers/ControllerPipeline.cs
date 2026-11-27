@@ -78,11 +78,15 @@ public sealed class ControllerPipeline : IDisposable
             if (_imu is null) Logger.Warn("Controller: IMU unavailable, gyro disabled.");
         }
 
+        var compat = _cfg.Mode == ControllerMode.DualSenseCompat;
         var uniq = ReadMachineId();
         _uhid = UhidDevice.Create(
-            "Sony Interactive Entertainment DualSense Edge Wireless Controller",
+            compat
+                ? "Sony Interactive Entertainment DualSense Wireless Controller"
+                : "Sony Interactive Entertainment DualSense Edge Wireless Controller",
             "gpdcc/main", uniq,
-            DualSense.DescriptorUsb, DualSense.Vendor, DualSense.ProductEdge,
+            DualSense.DescriptorUsb, DualSense.Vendor,
+            compat ? DualSense.Product : DualSense.ProductEdge,
             DualSense.DescriptorVersion, 0x03);
         if (_uhid is null) throw new InvalidOperationException("Could not create UHID DualSense device");
 
@@ -96,14 +100,14 @@ public sealed class ControllerPipeline : IDisposable
         SetStatus(new ControllerStatus
         {
             State = "running",
-            Mode = ControllerMode.DualSense,
+            Mode = _cfg.Mode,
             Running = true,
             GamepadPresent = true,
             ImuPresent = _imu is not null,
             TouchpadPresent = _touch is not null,
             BackButtonsPresent = _back is not null,
             ReportHz = reportHz,
-            EmulatedName = "DualSense Edge",
+            EmulatedName = compat ? "DualSense (compatible USB)" : "DualSense Edge",
             LastError = null
         });
         Logger.Info($"Controller: DualSense Edge emulation running at {reportHz} Hz.");
@@ -130,7 +134,7 @@ public sealed class ControllerPipeline : IDisposable
             if (now - _lastReportTicks >= reportIntervalTicks)
             {
                 _lastReportTicks = now;
-                _uhid?.SendInput(DualSense.BuildReport(_state, _sequence++));
+                _uhid?.SendInput(DualSense.BuildReport(_state, _sequence++, !compat));
             }
         }
     }

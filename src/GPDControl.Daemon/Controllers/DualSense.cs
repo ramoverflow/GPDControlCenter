@@ -74,7 +74,7 @@ public static class DualSense
         ]
     };
 
-    public static byte[] BuildReport(ControllerState s, int sequence)
+    public static byte[] BuildReport(ControllerState s, int sequence, bool edgePaddles = true)
     {
         var r = new byte[ReportSize];
         r[0] = 0x01;
@@ -117,8 +117,8 @@ public static class DualSense
         if (s.Mode) b2 |= 0x01;
         if (s.TouchpadClick) b2 |= 0x02;
         if (s.Share) b2 |= 0x04;
-        if (s.ExtraL1) b2 |= 0x10;
-        if (s.ExtraR1) b2 |= 0x20;
+        if (edgePaddles && s.ExtraL1) b2 |= 0x10;
+        if (edgePaddles && s.ExtraR1) b2 |= 0x20;
         r[10] = b2;
 
         r[33] = s.TouchActive ? (byte)0x00 : (byte)0x80;

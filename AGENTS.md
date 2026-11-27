@@ -43,6 +43,7 @@ Read it before changing code, packaging, or the live system.
 Supported:
 
 - DualSense Edge emulation with gyro, touchpad, back buttons, rumble passthrough.
+- DualSense “compat USB” mode (PID 0x0CE6) for SDL2/Eden compatibility.
 - Xbox 360 uinput fallback.
 - TDP via ALIB/acpi_call.
 - gpdfan fan curves (Auto / Manual / Full).
@@ -133,7 +134,13 @@ first, then `rpmbuild` packages them. Output:
 
 ```text
 dist/x86_64/gpd-control-center-1.0.0-1.fc45.x86_64.rpm
+dist/noarch/gpd-control-center-kmods-1.0.0-1.fc45.noarch.rpm
 ```
+
+`scripts/build-rpm.sh` requires the vetted GPL DKMS sources at
+`$GPDCC_KMOD_SRC/acpi_call-1.2.2` and `$GPDCC_KMOD_SRC/iio-trig-hrtimer-1.0`
+(default `/usr/src`). They are intentionally not part of the MIT Git tree. A
+release only needs the two built RPMs.
 
 Install (unsigned local RPM):
 
@@ -146,6 +153,34 @@ sudo rpm -Uvh --replacepkgs --nosignature dist/x86_64/gpd-control-center-1.0.0-*
 The install script stops/removes old HHD services if present, backs up `/etc/hhd`,
 installs the RPM, creates `gpdcc` and adds `SUDO_USER` to it, then enables/starts
 `gpd-daemon`.
+
+## Kernel module dependencies
+
+The daemon requires these modules:
+
+| Module | Provenance | Install source |
+|---|---|---|
+| `acpi_call` | nix-community/acpi_call 1.2.2, GPL-3.0 | `gpd-control-center-kmods` (DKMS) |
+| `iio-trig-hrtimer` | Linux `drivers/iio/trigger/iio-trig-hrtimer.c`, GPL-2.0 | `gpd-control-center-kmods` (DKMS) |
+| `gpd_fan` | Linux `drivers/hwmon/gpd-fan.c`, GPL-2.0 | `kernel-modules-core` |
+| `uhid` | Linux | kernel / modules-load |
+
+Rules:
+
+- `gpd-control-center` (MIT) **Requires** `gpd-control-center-kmods` and
+  `kernel-modules-core`. A clean install cannot silently omit TDP/IMU/fan.
+- The kmods RPM is GPL, separate from the MIT userspace repo. GPL sources are
+  not committed to the application repository. `scripts/build-rpm.sh` copies
+  them from `GPDCC_KMOD_SRC` (default `/usr/src`) into the RPM build tree.
+- The kmods `%post` runs `dkms add/build/install` for the running kernel,
+  enables `dkms.service`, runs `depmod` and `modprobe`. The service rebuilds on
+  future kernel updates.
+- Secure Boot requires the DKMS MOK to be enrolled:
+  `sudo mokutil --import /var/lib/dkms/mok.pub`, then reboot.
+- `scripts/install-rpm.sh` installs both RPMs, runs `dkms autoinstall`, and ends
+  with `gpd-daemon --diagnose` so missing modules are visible immediately.
+- Do not re-add modules-load entries for modules that are not packaged; keep
+  `packaging/gpd-control-center.conf` aligned with what the RPM guarantees.
 
 ## Service / diagnostics
 
@@ -220,6 +255,20 @@ cleans the IIO trigger. If a process is SIGKILLed, the next start cleans the sta
   X red, Y green, Z blue.
 - If an axis is visually inverted, adjust the mapping in
   `ControllerPipeline.ProcessImu` / `UpdateOrientation`, not the UI projection.
+
+## DualSense compatibility modes
+
+- `ControllerMode.DualSense` = **USB DualSense Edge** (VID 054C, PID 0DF2).
+  Best for Steam Input: gyro, touchpad, Edge paddles/back buttons.
+- `ControllerMode.DualSenseCompat` = **USB standard DualSense** (PID 0CE6).
+  Eden (and its bundled SDL2) only carries a mapping for USB 0CE6 and Bluetooth
+  Edge 0DF2; USB Edge 0DF2 is absent from its controller DB. Use compat USB for
+  Eden. Edge paddles are intentionally not encoded in this mode.
+- HHD used Bluetooth Edge by default, which is why Eden worked there. A future
+  Bluetooth Edge mode would restore paddles while matching that mapping; the
+  compat mode is the low-risk path for now.
+- After changing modes, restart/refresh Eden; SDL controller enumeration is not
+  always live in the emulator's input dialog.
 
 ## UI notes
 

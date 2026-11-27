@@ -15,6 +15,8 @@ Requires:       fontconfig
 Requires:       freetype
 Requires:       wireplumber
 Requires:       google-noto-sans-cjk-vf-fonts
+Requires:       kernel-modules-core
+Requires:       gpd-control-center-kmods = %{version}-%{release}
 Requires(post): systemd
 Requires(preun): systemd
 Requires(postun): systemd

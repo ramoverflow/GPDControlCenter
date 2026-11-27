@@ -183,6 +183,8 @@ public static class FanDefaults
 public enum ControllerMode
 {
     DualSense,
+    // Standard USB DualSense (PID 0x0CE6) for SDL2/Eden compatibility.
+    DualSenseCompat,
     Xbox,
     Disabled
 }

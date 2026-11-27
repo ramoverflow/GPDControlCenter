@@ -26,6 +26,7 @@
                   </DataTemplate>
                 </ComboBox.ItemTemplate>
               </ComboBox>
+              <TextBlock Text="Eden/SDL2 请选择“DualSense（Eden/兼容 USB）”；Steam 的背键/Edge 功能请选择“DualSense Edge”。切换后请重启 Eden 或重新打开输入设置。" Classes="muted" TextWrapping="Wrap" />
             </StackPanel>
 
             <CheckBox Content="启用体感（IMU）" IsChecked="{Binding GyroEnabled}" />
