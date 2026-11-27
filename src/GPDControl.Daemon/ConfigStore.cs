@@ -148,8 +148,14 @@ public sealed class ConfigStore
             c.Fan.Curve = c.Fan.Sensor == FanSensor.Tctl ? FanDefaults.DefaultTctlCurve() : FanDefaults.DefaultEdgeCurve();
 
         c.Controller ??= new ControllerConfig();
-        if (c.Controller.Mode == ControllerMode.DualSenseCompat)
-            c.Controller.Mode = ControllerMode.DualSense;
+        // Migrate the old DualSense/DualSenseCompat modes to the PS4 mode and
+        // the removed Xbox Elite mode to the classic Xbox 360 mode.
+        c.Controller.Mode = c.Controller.Mode switch
+        {
+            ControllerMode.DualSense or ControllerMode.DualSenseCompat => ControllerMode.Ps4,
+            ControllerMode.XboxElite => ControllerMode.Xbox,
+            _ => c.Controller.Mode
+        };
         c.Controller.ImuHz = c.Controller.ImuHz switch
         {
             100 or 200 or 400 or 800 => c.Controller.ImuHz,

@@ -41,12 +41,21 @@ public sealed class ControllerPipeline : IDisposable
 
     public void Run()
     {
-        if (_cfg.Mode is ControllerMode.Xbox or ControllerMode.XboxElite)
+        if (_cfg.Mode == ControllerMode.Xbox)
         {
             RunXbox();
             return;
         }
+        if (_cfg.Mode == ControllerMode.SwitchPro)
+        {
+            RunSwitchPro();
+            return;
+        }
+        RunPs4();
+    }
 
+    private void RunPs4()
+    {
         var gamepadPath = FindGamepad();
         if (gamepadPath is null) throw new InvalidOperationException("Xbox 360 pad not found (device may be in Mouse mode)");
         _gamepad = EvdevDevice.Open(gamepadPath, grab: true) ?? throw new InvalidOperationException("Could not open physical gamepad");
@@ -76,13 +85,13 @@ public sealed class ControllerPipeline : IDisposable
             if (_imu is null) Logger.Warn("Controller: IMU unavailable, gyro disabled.");
         }
 
-        var uniq = ReadMachineId();
+        var uniq = ReadMacAddress();
         _uhid = UhidDevice.Create(
-            "Sony Interactive Entertainment DualSense Edge Wireless Controller",
+            "Wireless Controller",
             "gpdcc/main", uniq,
-            DualSense.DescriptorBt, DualSense.Vendor, DualSense.ProductEdge,
-            DualSense.DescriptorVersion, 0x05, bluetooth: true);
-        if (_uhid is null) throw new InvalidOperationException("Could not create UHID DualSense device");
+            Ds4.Descriptor, Ds4.Vendor, Ds4.Product,
+            0x0100, 0x05, Ds4.GetFeatureReport);
+        if (_uhid is null) throw new InvalidOperationException("Could not create UHID DualShock 4 device");
 
         _state.NintendoAb = _cfg.NintendoAb;
         _lastImuNs = 0;
@@ -103,10 +112,10 @@ public sealed class ControllerPipeline : IDisposable
             TouchpadPresent = _touch is not null,
             BackButtonsPresent = _back is not null,
             ReportHz = reportHz,
-            EmulatedName = "DualSense Edge (Bluetooth)",
+            EmulatedName = "DualShock 4 (Bluetooth)",
             LastError = null
         });
-        Logger.Info($"Controller: DualSense Edge emulation running at {reportHz} Hz.");
+        Logger.Info($"Controller: DualShock 4 emulation running at {reportHz} Hz.");
 
         var poll = _fds.ToArray();
         var lastConfig = _cfg;
@@ -130,7 +139,7 @@ public sealed class ControllerPipeline : IDisposable
             if (now - _lastReportTicks >= reportIntervalTicks)
             {
                 _lastReportTicks = now;
-                _uhid?.SendInput(DualSense.BuildReport(_state, _sequence++, bluetooth: true, edgePaddles: true));
+                _uhid?.SendInput(Ds4.BuildReport(_state, _sequence++));
             }
         }
     }
@@ -142,8 +151,7 @@ public sealed class ControllerPipeline : IDisposable
         _gamepad = EvdevDevice.Open(gamepadPath, grab: true) ?? throw new InvalidOperationException("Could not open physical gamepad");
         var backPath = FindBackButtons();
         if (backPath is not null) _back = EvdevDevice.Open(backPath, grab: false);
-        var elite = _cfg.Mode == ControllerMode.XboxElite;
-        using var output = UinputXbox.Create(elite) ?? throw new InvalidOperationException("Could not create uinput Xbox device");
+        using var output = UinputGamepad.Create(GamepadProfile.Xbox360) ?? throw new InvalidOperationException("Could not create uinput Xbox device");
         _state.NintendoAb = _cfg.NintendoAb;
         SetStatus(new ControllerStatus
         {
@@ -155,9 +163,54 @@ public sealed class ControllerPipeline : IDisposable
             TouchpadPresent = false,
             BackButtonsPresent = _back is not null,
             ReportHz = 125,
-            EmulatedName = elite ? "Xbox Elite" : "Xbox 360"
+            EmulatedName = "Xbox 360"
         });
-        Logger.Info($"Controller: {(elite ? "Xbox Elite" : "Xbox 360")} uinput emulation running.");
+        Logger.Info("Controller: Xbox 360 uinput emulation running.");
+        var fds = new List<Native.PollFd>
+        {
+            new() { Fd = _gamepad.Fd, Events = Native.POLLIN }
+        };
+        if (_back is not null) fds.Add(new() { Fd = _back.Fd, Events = Native.POLLIN });
+        var poll = fds.ToArray();
+        var lastConfig = _cfg;
+        var lastUpdate = 0L;
+        var interval = Stopwatch.Frequency / 125;
+        while (!_ct.IsCancellationRequested)
+        {
+            if (!ReferenceEquals(_config.Snapshot().Controller, lastConfig)) break;
+            Native.poll(poll, (nuint)poll.Length, 4);
+            _gamepad.ReadEvents(ProcessGamepad);
+            _back?.ReadEvents(ProcessBackButton);
+            var now = Stopwatch.GetTimestamp();
+            if (now - lastUpdate >= interval)
+            {
+                lastUpdate = now;
+                output.Update(_state);
+            }
+        }
+    }
+
+    private void RunSwitchPro()
+    {
+        var gamepadPath = FindGamepad();
+        if (gamepadPath is null) throw new InvalidOperationException("Xbox 360 pad not found (device may be in Mouse mode)");
+        _gamepad = EvdevDevice.Open(gamepadPath, grab: true) ?? throw new InvalidOperationException("Could not open physical gamepad");
+        var backPath = FindBackButtons();
+        if (backPath is not null) _back = EvdevDevice.Open(backPath, grab: false);
+        using var output = UinputGamepad.Create(GamepadProfile.SwitchPro) ?? throw new InvalidOperationException("Could not create uinput Switch Pro device");
+        SetStatus(new ControllerStatus
+        {
+            State = "running",
+            Mode = _cfg.Mode,
+            Running = true,
+            GamepadPresent = true,
+            ImuPresent = false,
+            TouchpadPresent = false,
+            BackButtonsPresent = _back is not null,
+            ReportHz = 125,
+            EmulatedName = "Switch Pro Controller"
+        });
+        Logger.Info("Controller: Switch Pro uinput emulation running.");
         var fds = new List<Native.PollFd>
         {
             new() { Fd = _gamepad.Fd, Events = Native.POLLIN }
@@ -283,35 +336,8 @@ public sealed class ControllerPipeline : IDisposable
 
     private void ProcessOutputReport(byte[] data)
     {
-        if (data.Length < 6 || _gamepad is null) return;
-
-        var rep = data;
-        if (data[0] == 0x31)
-        {
-            // Bluetooth DualSense output reports carry a sequence tag after the
-            // report ID. Normalize to the same layout as the USB report.
-            var offset = data[1] == 0x02 ? 2 : 3;
-            if (data.Length <= offset + 2) return;
-            rep = new byte[data.Length - offset + 1];
-            rep[0] = data[0];
-            Array.Copy(data, offset, rep, 1, data.Length - offset);
-        }
-        else if (data[0] != 0x02)
-        {
-            return;
-        }
-
-        var flag0 = rep[1];
-        var flag2 = rep.Length > 39 ? rep[39] : (byte)0;
-        if ((flag0 & 0x01) != 0 || (flag2 & 0x04) != 0)
-        {
-            var right = rep[3];
-            var left = rep[4];
-            var scale = (flag0 & 0x01) != 0 ? 2 : 1;
-            var strong = (ushort)Math.Clamp(left * 257 * scale, 0, 65535);
-            var weak = (ushort)Math.Clamp(right * 257 * scale, 0, 65535);
-            _gamepad.UploadRumble(strong, weak);
-        }
+        if (_gamepad is null) return;
+        Ds4.ProcessOutputReport(data, (strong, weak) => _gamepad.UploadRumble(strong, weak));
     }
 
     private void ProcessImu()
@@ -532,6 +558,26 @@ public sealed class ControllerPipeline : IDisposable
             return "gpdcc-" + (id.Length > 12 ? id[..12] : id);
         }
         catch { return "gpdcc-000000000000"; }
+    }
+
+    private static string ReadMacAddress()
+    {
+        var id = ReadMachineId();
+        uint hash = 2166136261;
+        foreach (var c in id)
+        {
+            hash ^= c;
+            hash *= 16777619;
+        }
+        // Locally administered, unicast MAC for the Bluetooth HID identity.
+        Span<byte> mac = stackalloc byte[6];
+        mac[0] = 0x02;
+        mac[1] = (byte)(hash >> 24);
+        mac[2] = (byte)(hash >> 16);
+        mac[3] = (byte)(hash >> 8);
+        mac[4] = (byte)hash;
+        mac[5] = (byte)(hash >> 4);
+        return $"{mac[0]:x2}:{mac[1]:x2}:{mac[2]:x2}:{mac[3]:x2}:{mac[4]:x2}:{mac[5]:x2}";
     }
 
     private void SetStatus(ControllerStatus status) => _hub.SetController(status);

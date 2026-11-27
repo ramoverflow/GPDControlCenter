@@ -9,7 +9,7 @@
     <StackPanel Spacing="16">
       <StackPanel Spacing="4">
         <TextBlock Text="控制器" Classes="h1" />
-        <TextBlock Text="DualSense Edge / Xbox 360 / 体感 / 触摸板" Classes="muted" />
+        <TextBlock Text="PS4 / Xbox 360 / Switch Pro / 体感 / 触摸板" Classes="muted" />
       </StackPanel>
 
       <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
@@ -26,10 +26,10 @@
                   </DataTemplate>
                 </ComboBox.ItemTemplate>
               </ComboBox>
-              <TextBlock Text="DualSense Edge 使用蓝牙模拟，支持体感；Xbox 360 / Xbox Elite 不支持体感，选择后会隐藏体感设置。切换后请重启 Eden 或重新打开输入设置。" Classes="muted" TextWrapping="Wrap" />
+              <TextBlock Text="PS4 使用蓝牙 DualShock 4 模拟，支持体感和触摸板；Xbox 360 / Switch Pro 不支持体感，选择后会隐藏体感设置。切换后请重启 Eden 或重新打开输入设置。" Classes="muted" TextWrapping="Wrap" />
             </StackPanel>
 
-            <CheckBox Content="启用体感（IMU）" IsChecked="{Binding GyroEnabled}" IsVisible="{Binding IsDualSense}" />
+            <CheckBox Content="启用体感（IMU）" IsChecked="{Binding GyroEnabled}" IsVisible="{Binding IsPlayStation}" />
 
             <StackPanel Spacing="6" IsVisible="{Binding ShowGyroControls}">
               <TextBlock Text="IMU 采样率" Classes="muted" />
@@ -72,11 +72,11 @@
                 <StackPanel Orientation="Horizontal" Spacing="8">
                   <Button Content="恢复默认轴映射" Command="{Binding ResetGyroAxesCommand}" Classes="secondary" />
                 </StackPanel>
-                <TextBlock Text="默认 X→X、Y→Y、Z→Z，本机默认翻转 Y。若某轴方向仍相反，调整对应来源或勾选“翻转”后应用。应用后转动设备，3D 预览会按映射后的轴旋转；此设置同时影响 DualSense 输出和 3D 预览。" Classes="muted" TextWrapping="Wrap" />
+                <TextBlock Text="默认 X→X、Y→Y、Z→Z，本机默认翻转 Y。若某轴方向仍相反，调整对应来源或勾选“翻转”后应用。应用后转动设备，3D 预览会按映射后的轴旋转；此设置同时影响 PS4 输出和 3D 预览。" Classes="muted" TextWrapping="Wrap" />
               </StackPanel>
             </Border>
 
-            <StackPanel Spacing="6">
+            <StackPanel Spacing="6" IsVisible="{Binding ShowTouchpadControls}">
               <TextBlock Text="触摸板" Classes="muted" />
               <ComboBox ItemsSource="{Binding Touchpads}" SelectedItem="{Binding SelectedTouchpad}" HorizontalAlignment="Stretch">
                 <ComboBox.ItemTemplate>
@@ -85,7 +85,7 @@
                   </DataTemplate>
                 </ComboBox.ItemTemplate>
               </ComboBox>
-              <TextBlock Text="桌面直通不会拦截触摸板；选择 DualSense 后桌面触摸板会暂时不可用。" Classes="muted" TextWrapping="Wrap" />
+              <TextBlock Text="桌面直通不会拦截触摸板；选择 PS4 后桌面触摸板会暂时不可用。" Classes="muted" TextWrapping="Wrap" />
             </StackPanel>
 
             <StackPanel Spacing="6">

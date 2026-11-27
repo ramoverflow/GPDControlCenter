@@ -182,11 +182,13 @@ public static class FanDefaults
 
 public enum ControllerMode
 {
+    // Legacy values kept for old config migration; not shown in the UI.
     DualSense,
-    // Standard USB DualSense (PID 0x0CE6) for SDL2/Eden compatibility.
     DualSenseCompat,
     Xbox,
     XboxElite,
+    Ps4,
+    SwitchPro,
     Disabled
 }
 
@@ -226,7 +228,7 @@ public sealed class GyroAxisMapping
 
 public sealed class ControllerConfig
 {
-    public ControllerMode Mode { get; set; } = ControllerMode.DualSense;
+    public ControllerMode Mode { get; set; } = ControllerMode.Ps4;
     public bool GyroEnabled { get; set; } = true;
     public int ImuHz { get; set; } = 400;
     public TouchpadMode Touchpad { get; set; } = TouchpadMode.Desktop;
@@ -296,7 +298,7 @@ public sealed class AppConfig
 public sealed class ControllerStatus
 {
     public string State { get; set; } = "starting";
-    public ControllerMode Mode { get; set; } = ControllerMode.DualSense;
+    public ControllerMode Mode { get; set; } = ControllerMode.Ps4;
     public bool Running { get; set; }
     public bool GamepadPresent { get; set; }
     public bool ImuPresent { get; set; }

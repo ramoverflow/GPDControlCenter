@@ -42,10 +42,11 @@ Read it before changing code, packaging, or the live system.
 
 Supported:
 
-- DualSense Edge emulation over **Bluetooth** with gyro, touchpad, back buttons
-  and rumble passthrough (HHD-compatible EDGE/BT mode).
+- PS4 DualShock 4 emulation over **Bluetooth** with gyro, touchpad and rumble
+  passthrough (native hid-playstation-compatible UHID device).
 - Xbox 360 uinput mode (no gyro).
-- Xbox Elite uinput mode (no gyro; HHD disables motion for this theme).
+- Switch Pro uinput mode over Bluetooth (VID 057E/PID 2009, Bus 0005; no gyro,
+  SDL/Eden recognises it as a Switch Pro Controller).
 - TDP via ALIB/acpi_call.
 - gpdfan fan curves (Auto / Manual / Full).
 - WinControls v1 (mouse mode, triggers, L4/R4, vibration, deadzones).
@@ -96,13 +97,13 @@ Explicitly out of scope:
 - `src/GPDControl.Daemon/Program.cs` — CLI, service composition, shutdown.
 - `src/GPDControl.Daemon/IpcServer.cs` — socket, JSON-RPC, push metrics/state/gyro.
 - `src/GPDControl.Daemon/ControllerService.cs` — supervisor/restart loop.
-- `src/GPDControl.Daemon/Controllers/ControllerPipeline.cs` — evdev → DualSense/
-  Xbox, IMU/orientation, touchpad/backbuttons, rumble.
+- `src/GPDControl.Daemon/Controllers/ControllerPipeline.cs` — evdev → PS4/
+  Xbox/Switch Pro, IMU/orientation, touchpad/backbuttons, rumble.
 - `src/GPDControl.Daemon/Controllers/IioImu.cs` — bmi260 buffer/trigger.
-- `src/GPDControl.Daemon/Controllers/DualSense.cs` — USB DualSense Edge descriptor
-  and report builder.
+- `src/GPDControl.Daemon/Controllers/Ds4.cs` — Bluetooth DualShock 4 descriptor,
+  input report builder and feature reports.
 - `src/GPDControl.Daemon/Controllers/UhidDevice.cs` — UHID create/input/feature replies.
-- `src/GPDControl.Daemon/Controllers/UinputXbox.cs` — Xbox 360 uinput.
+- `src/GPDControl.Daemon/Controllers/UinputGamepad.cs` — Xbox 360 / Switch Pro uinput.
 - `src/GPDControl.Daemon/TdpService.cs` — ALIB writes/AC/resume reapply.
 - `src/GPDControl.Daemon/FanService.cs` — gpdfan curves/safety.
 - `src/GPDControl.Daemon/WinControlsService.cs` — EC config read/write/backup.
@@ -244,7 +245,7 @@ cleans the IIO trigger. If a process is SIGKILLed, the next start cleans the sta
 ## Gyro preview
 
 - Gyro axes are configurable in Controller → 体感轴映射: each output axis selects
-  source X/Y/Z and can be inverted. This affects both the DualSense gyro report
+  source X/Y/Z and can be inverted. This affects both the PS4 gyro report
   and the 3D preview.
 - This unit defaults to **Y inverted** because its intuitive yaw direction is
   opposite to the raw axis. The UI can override it.
@@ -270,20 +271,28 @@ cleans the IIO trigger. If a process is SIGKILLed, the next start cleans the sta
 
 ## Controller output modes
 
-- `ControllerMode.DualSense` = **Bluetooth DualSense Edge** (VID 054C, PID 0DF2,
-  Bus 0005). This is the HHD-compatible default. Gyro, touchpad and Edge paddles
-  are supported. Eden's bundled SDL2 contains a Bluetooth Edge mapping, so this
-  is also the mode to use for Eden.
-- `ControllerMode.Xbox` = **Xbox 360 uinput**. No gyro; the UI hides all gyro
-  controls and the 3D preview.
-- `ControllerMode.XboxElite` = **Xbox Elite uinput** (VID 045E, PID 02E3).
-  HHD explicitly disables motion for this theme; treat it as no-gyro and keep the
-  gyro UI hidden. L4/R4 map to `BTN_TRIGGER_HAPPY7/5`.
-- `ControllerMode.DualSenseCompat` is a legacy enum value retained only for
-  old config migration; `ConfigStore.Validate` maps it to `DualSense`. Do not
-  expose it in the UI.
-- Do not use USB Edge (PID 0DF2, Bus 0003) as the default: Eden's bundled SDL2
-  controller DB lacks that mapping, even though Steam/kernel handle it.
+- `ControllerMode.Ps4` = **Bluetooth DualShock 4** (VID 054C, PID 05C4,
+  Bus 0005). Default. The kernel hid-playstation driver creates
+  `Wireless Controller`, `... Motion Sensors` and `... Touchpad`; SDL2 and SDL3
+  expose gyro/accel through the controller sensor API.
+- `ControllerMode.Xbox` = **Xbox 360 uinput** (VID 045E, PID 028E, Bus 0003).
+  No gyro; the UI hides all gyro controls and the 3D preview.
+- `ControllerMode.SwitchPro` = **Switch Pro uinput** (VID 057E, PID 2009,
+  Bus 0005, name `Nintendo Switch Pro Controller`). SDL/Eden recognises it as a
+  Switch Pro Controller. It is a generic gamepad: no gyro, no touchpad.
+- Legacy enum values `DualSense`, `DualSenseCompat`, `XboxElite` are retained
+  only for config migration. `ConfigStore.Validate` maps the first two to `Ps4`
+  and `XboxElite` to `Xbox`. Do not expose them in the UI.
+- The PS4 UHID descriptor is intentionally minimal (vendor-defined fields inside
+  a top-level Generic Desktop/Game Pad collection). The top-level Game Pad usage
+  is required for SDL's HIDAPI driver to identify the device.
+- DS4 Bluetooth input report byte 1 **must** be `0x80` ("HID data present").
+  SDL's HIDAPI driver discards every packet when that bit is clear, which makes
+  the controller visible but its sensors/buttons appear dead.
+- DS4 feature reports: `0x05` Bluetooth calibration, `0x02` USB calibration,
+  `0x12` pairing info, `0xA3` firmware info. Raw gyro is 16 LSB/deg/s and the
+  calibration ratio converts it to the kernel's 1024 LSB/deg/s normalized
+  units; raw accel is 8192 LSB/g.
 - After changing output mode, restart/refresh Eden; SDL controller enumeration
   is not always live in the emulator input dialog.
 
@@ -314,13 +323,16 @@ ls -l /run/gpd-control-center/daemon.sock
 
 Manual checks:
 
-- [ ] DualSense Edge appears in `/proc/bus/input/devices`.
+- [ ] PS4 mode creates `Wireless Controller`, `... Motion Sensors` and
+      `... Touchpad`; SDL2/SDL3 report `PS4 Controller` with gyro/accel sensors.
 - [ ] Motion Sensors event produces data; 3D cuboid is stable at rest and rotates.
-- [ ] Back buttons L4/R4 map to F20/F21 and virtual paddles.
+- [ ] Switch Pro mode appears as `Nintendo Switch Pro Controller` and SDL sees a
+      gamepad on Bus 0005.
+- [ ] Back buttons L4/R4 still generate F20/F21 on the vendor interface.
 - [ ] Touchpad remains usable in Desktop mode.
 - [ ] TDP 15/28 W applies; no repeated reapply in journal.
 - [ ] Fan Auto → Manual → Full → Auto; stop daemon restores auto.
 - [ ] WinControls apply/restore survives controller re-enumeration.
 - [ ] Brightness and volume sliders work from Settings.
-- [ ] Xbox mode creates a second virtual pad and can revert to DualSense.
+- [ ] Xbox mode creates a virtual pad and can revert to PS4.
 - [ ] `/tmp` remains 1777; normal GNOME apps launch.

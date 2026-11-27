@@ -25,8 +25,8 @@ Requires(postun): systemd
 
 %description
 GPD Control Center provides a native daemon and Avalonia desktop UI for the
-GPD Win Max 2 (G1619-04): TDP, fan curves, DualSense/Xbox controller emulation,
-gyro, WinControls, monitoring, screen brightness and PipeWire volume.
+GPD Win Max 2 (G1619-04): TDP, fan curves, PS4/Xbox/Switch Pro controller
+emulation, gyro, WinControls, monitoring, screen brightness and PipeWire volume.
 
 A Product Made By Deepseek+OpenCode
 

@@ -15,7 +15,7 @@ public sealed record GyroAxisOption(int Value, string Label);
 public partial class ControllerViewModel : PageViewModel
 {
     public override string Title => "控制器";
-    public override string Subtitle => "DualSense Edge（蓝牙）/ Xbox 360 / Xbox Elite";
+    public override string Subtitle => "PS4（蓝牙/体感）/ Xbox 360 / Switch Pro";
 
     private bool _loaded;
 
@@ -41,11 +41,12 @@ public partial class ControllerViewModel : PageViewModel
     [ObservableProperty] private string _lastError = "";
     [ObservableProperty] private Quaternion _orientation = Quaternion.Identity;
     [ObservableProperty] private bool _gyroLive;
-    [ObservableProperty] private bool _isDualSense = true;
+    [ObservableProperty] private bool _isPlayStation = true;
     [ObservableProperty] private string _gyroAngles = "体感未启动";
     [ObservableProperty] private string _gyroRates = "";
 
-    public bool ShowGyroControls => IsDualSense && GyroEnabled;
+    public bool ShowGyroControls => IsPlayStation && GyroEnabled;
+    public bool ShowTouchpadControls => IsPlayStation;
     public bool IsLoaded => _loaded;
 
     public string GyroMapSummary
@@ -60,16 +61,16 @@ public partial class ControllerViewModel : PageViewModel
 
     public IReadOnlyList<ControllerModeOption> Modes { get; } = new[]
     {
-        new ControllerModeOption(ControllerMode.DualSense, "DualSense Edge（蓝牙/体感）"),
+        new ControllerModeOption(ControllerMode.Ps4, "PS4（蓝牙/体感）"),
         new ControllerModeOption(ControllerMode.Xbox, "Xbox 360（无体感）"),
-        new ControllerModeOption(ControllerMode.XboxElite, "Xbox Elite（无体感）"),
+        new ControllerModeOption(ControllerMode.SwitchPro, "Switch Pro（蓝牙/无体感）"),
         new ControllerModeOption(ControllerMode.Disabled, "禁用"),
     };
 
     public IReadOnlyList<TouchpadOption> Touchpads { get; } = new[]
     {
         new TouchpadOption(TouchpadMode.Desktop, "桌面直通（推荐）"),
-        new TouchpadOption(TouchpadMode.DualSense, "模拟 DualSense 触摸板"),
+        new TouchpadOption(TouchpadMode.DualSense, "模拟 PS4 触摸板"),
         new TouchpadOption(TouchpadMode.Disabled, "禁用"),
     };
 
@@ -90,8 +91,9 @@ public partial class ControllerViewModel : PageViewModel
 
     partial void OnSelectedModeChanged(ControllerModeOption? value)
     {
-        IsDualSense = value?.Value == ControllerMode.DualSense;
+        IsPlayStation = value?.Value == ControllerMode.Ps4;
         OnPropertyChanged(nameof(ShowGyroControls));
+        OnPropertyChanged(nameof(ShowTouchpadControls));
     }
 
     partial void OnGyroEnabledChanged(bool value)
@@ -188,7 +190,7 @@ public partial class ControllerViewModel : PageViewModel
         {
             var cfg = new ControllerConfig
             {
-                Mode = SelectedMode?.Value ?? ControllerMode.DualSense,
+                Mode = SelectedMode?.Value ?? ControllerMode.Ps4,
                 GyroEnabled = GyroEnabled,
                 ImuHz = ImuHz,
                 Touchpad = SelectedTouchpad?.Value ?? TouchpadMode.Desktop,

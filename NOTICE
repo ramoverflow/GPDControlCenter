@@ -9,8 +9,8 @@ Hardware protocol and behavior references (no source code copied):
 - SDL3 (zlib) — optional diagnostics reference.
 - Linux kernel HID/evdev/UHID/IIO interfaces — platform documentation.
 
-The DualSense HID report layout and WinControls register offsets are functional
-interface data, implemented independently for this project.
+The DualShock 4 (PS4) HID report layout and WinControls register offsets are
+functional interface data, implemented independently for this project.
 
 Kernel modules required by the daemon are separately licensed GPL code:
 `acpi_call` (GPL-3.0) and `iio-trig-hrtimer` (GPL-2.0) are packaged in the

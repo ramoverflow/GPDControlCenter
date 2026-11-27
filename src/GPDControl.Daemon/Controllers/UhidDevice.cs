@@ -20,26 +20,26 @@ public sealed class UhidDevice : IDisposable
 
     private int _fd = -1;
     private readonly byte[] _readBuf = new byte[4103];
+    private readonly Func<byte, byte[]?>? _featureReports;
 
     public bool Available { get; private set; }
     public int Fd => _fd;
     public string Name { get; }
 
-    private UhidDevice(int fd, string name, bool bluetooth)
+    private UhidDevice(int fd, string name, Func<byte, byte[]?>? featureReports)
     {
         _fd = fd;
         Name = name;
-        Bluetooth = bluetooth;
+        _featureReports = featureReports;
     }
 
-    public bool Bluetooth { get; }
-
     public static UhidDevice? Create(string name, string phys, string uniq, byte[] descriptor,
-        ushort vendor, ushort product, ushort version = 256, ushort bus = 0x03, bool bluetooth = false)
+        ushort vendor, ushort product, ushort version = 256, ushort bus = 0x03,
+        Func<byte, byte[]?>? featureReports = null)
     {
         var fd = Native.open("/dev/uhid", Native.O_RDWR | Native.O_NONBLOCK | Native.O_CLOEXEC);
         if (fd < 0) return null;
-        var dev = new UhidDevice(fd, name, bluetooth);
+        var dev = new UhidDevice(fd, name, featureReports);
         try
         {
             var buf = new byte[280 + descriptor.Length];
@@ -75,8 +75,8 @@ public sealed class UhidDevice : IDisposable
     public void SendInput(ReadOnlySpan<byte> report)
     {
         if (_fd < 0) return;
-        Span<byte> buf = stackalloc byte[6 + 128];
-        if (report.Length > 128) return;
+        Span<byte> buf = stackalloc byte[6 + 256];
+        if (report.Length > 256) return;
         BinaryPrimitives.WriteUInt32LittleEndian(buf[..4], UhidInput2);
         BinaryPrimitives.WriteUInt16LittleEndian(buf.Slice(4, 2), (ushort)report.Length);
         report.CopyTo(buf[6..]);
@@ -105,8 +105,9 @@ public sealed class UhidDevice : IDisposable
             {
                 var id = BinaryPrimitives.ReadUInt32LittleEndian(_readBuf.AsSpan(4, 4));
                 var rnum = _readBuf[8];
-                if (DualSense.StockReports.TryGetValue(rnum, out var report))
-                    SendGetReportReply(id, 0, Bluetooth ? DualSense.SignFeatureReport(report) : report);
+                var report = _featureReports?.Invoke(rnum);
+                if (report is not null)
+                    SendGetReportReply(id, 0, report);
                 else
                     SendGetReportReply(id, 1, []);
                 break;
@@ -122,7 +123,7 @@ public sealed class UhidDevice : IDisposable
                 if (n >= 7)
                 {
                     var size = BinaryPrimitives.ReadUInt16LittleEndian(_readBuf.AsSpan(n - 3, 2));
-                    if (size > 0 && size <= 64)
+                    if (size > 0 && size <= 256)
                     {
                         var data = new byte[size];
                         Array.Copy(_readBuf, 4, data, 0, size);
