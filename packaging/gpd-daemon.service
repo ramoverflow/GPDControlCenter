@@ -7,7 +7,7 @@ Wants=systemd-modules-load.service
 [Service]
 Type=simple
 ExecStart=/usr/bin/gpd-daemon
-ExecStopPost=/usr/bin/gpd-daemon --reset-hardware
+ExecStopPost=/usr/bin/gpd-daemon --reset-hardware --restore-pad
 Restart=on-failure
 RestartSec=3
 KillSignal=SIGTERM

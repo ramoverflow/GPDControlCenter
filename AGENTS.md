@@ -125,6 +125,7 @@ Explicitly out of scope:
 | `/etc/gpd-control-center/config.json` | hardware config |
 | `/var/lib/gpd-control-center/` | wincontrols backup, lock |
 | `/run/gpd-control-center/daemon.sock` | IPC |
+| `/run/gpd-control-center/controller-emulated` | hide physical pad from SDL |
 | `~/.config/gpd-control-center/ui.json` | UI-local preferences (optional) |
 
 ## Key code map
@@ -144,6 +145,8 @@ Explicitly out of scope:
   rumble decode.
 - `src/GPDControl.Daemon/Controllers/UhidDevice.cs` — UHID create/input/feature replies.
 - `src/GPDControl.Daemon/Controllers/UinputGamepad.cs` — Xbox 360 uinput.
+- `src/GPDControl.Daemon/Controllers/PhysicalPadHider.cs` — hide the built-in
+  Xbox 360 pad from SDL while a virtual pad is active.
 - `src/GPDControl.Daemon/TdpService.cs` — ALIB writes/AC/resume reapply.
 - `src/GPDControl.Daemon/FanService.cs` — gpdfan curves/safety.
 - `src/GPDControl.Daemon/WinControlsService.cs` — EC config read/write/backup.
@@ -321,6 +324,19 @@ cleans the IIO trigger. If a process is SIGKILLed, the next start cleans the sta
 
 ## Controller output modes
 
+- While any virtual controller is active (PS4/Xbox/Switch Pro), the daemon
+  writes `/run/gpd-control-center/controller-emulated`. The packaged
+  `99-gpd-control-center.rules` then clears `ID_INPUT_JOYSTICK` on the built-in
+  USB `045e:028e` pad only, so SDL enumerates the virtual pad alone. The rule
+  matches `SUBSYSTEMS=="usb"` and therefore does not touch the emulated Xbox
+  uinput pad (same VID/PID) or the PS4/Switch Pro UHID nodes. Disabled mode,
+  stopping the daemon, and `--restore-pad` remove the flag. The physical node
+  and its permissions are untouched; the daemon keeps reading it.
+  This is the same udev class trick HHD uses in `hide.py`, but this project
+  only clears `ID_INPUT_JOYSTICK`, sets `ID_CLASS=gpdcc-hidden` to block SDL's
+  capability-guess fallback, and never chmods the node.
+- SDL only re-enumerates on udev `add`/`remove`, not `change`. The flag is
+  applied with a `change` event, so restart Eden after switching modes.
 - `ControllerMode.Ps4` = **Bluetooth DualShock 4** (VID 054C, PID 05C4,
   Bus 0005). Default. The kernel hid-playstation driver creates
   `Wireless Controller`, `... Motion Sensors` and `... Touchpad`; SDL2 and SDL3
@@ -358,7 +374,12 @@ cleans the IIO trigger. If a process is SIGKILLed, the next start cleans the sta
   calibration ratio converts it to the kernel's 1024 LSB/deg/s normalized
   units; raw accel is 8192 LSB/g.
 - After changing output mode, restart/refresh Eden; SDL controller enumeration
-  is not always live in the emulator input dialog.
+  is not always live in the emulator input dialog. The physical-pad hide is
+  applied with a udev `change` event, and SDL ignores `change`, so this restart
+  is mandatory after a mode switch.
+- If Eden starts while the daemon is emulating, it should see only the virtual
+  pad. If it still lists the physical pad, the daemon was started after Eden;
+  restart Eden.
 
 ## UI notes
 
@@ -392,8 +413,10 @@ Manual checks:
 - [ ] Motion Sensors event produces data; 3D cuboid is stable at rest and rotates.
 - [ ] Switch Pro mode appears as `Nintendo Switch Pro Controller` on Bus 0005;
       SDL3 reports `gyro=1 accel=1` with accel ≈ 9.8 m/s² at rest.
-- [ ] Eden shows exactly the emulated pad plus the physical Xbox 360 pad; set
-      the physical one to None (it is grabbed by the daemon and emits no input).
+- [ ] Eden shows exactly one emulated pad while PS4/Xbox/Switch Pro is active;
+      the built-in `045e:028e` pad is hidden from SDL.
+- [ ] Switching to Disabled or stopping the daemon restores the physical pad
+      (`ID_INPUT_JOYSTICK=1`) and `sdl3_list` shows it again.
 - [ ] Back buttons L4/R4 still generate F20/F21 on the vendor interface.
 - [ ] Touchpad remains usable in Desktop mode.
 - [ ] TDP 15/28 W applies; no repeated reapply in journal.

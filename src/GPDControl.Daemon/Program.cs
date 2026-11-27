@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
+using GPDControl.Daemon.Controllers;
 using GPDControl.Protocol;
 
 namespace GPDControl.Daemon;
@@ -23,12 +24,20 @@ public static class Program
                   gpd-daemon                 run as a service
                   gpd-daemon --diagnose      run hardware checks and exit
                   gpd-daemon --reset-hardware reset fan to auto and clean IMU trigger
+                  gpd-daemon --restore-pad   make the built-in gamepad visible to SDL again
                   gpd-daemon --version       print version
                 """);
             return 0;
         }
 
         Logger.Level = Environment.GetEnvironmentVariable("GPDCC_LOG") ?? "info";
+
+        if (args.Contains("--restore-pad"))
+        {
+            PhysicalPadHider.Restore(force: true);
+            Console.WriteLine("Physical gamepad restored.");
+            if (!args.Contains("--reset-hardware")) return 0;
+        }
 
         if (args.Contains("--reset-hardware"))
         {
@@ -91,6 +100,10 @@ public static class Program
         var controller = new ControllerService(state, config, cts.Token);
         var ipc = new IpcServer(state, config, tdp, fan, winControls, controller, brightness, cts.Token);
         ipc.Diagnostics = new DiagnosticsService(state, ipc);
+
+        // Clear any hide flag left by a killed daemon. The controller pipeline
+        // hides the pad again as soon as the virtual controller exists.
+        PhysicalPadHider.Restore(force: true);
 
         var threads = new List<(string Name, Thread Thread)>();
         void Start(string name, Action action)

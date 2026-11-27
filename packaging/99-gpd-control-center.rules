@@ -11,3 +11,13 @@ SUBSYSTEM=="hidraw", ATTRS{idVendor}=="054c", ATTRS{idProduct}=="09cc", TAG+="ua
 # Emulated Switch Pro: allow the logged-in user's SDL/Eden session to open
 # the HIDAPI hidraw node for input, rumble and IMU.
 SUBSYSTEM=="hidraw", ATTRS{idVendor}=="057e", ATTRS{idProduct}=="2009", TAG+="uaccess"
+
+# Hide the built-in Xbox 360 pad from SDL while a virtual controller is active.
+# The daemon creates /run/gpd-control-center/controller-emulated only after the
+# virtual pad exists. SUBSYSTEMS=="usb" keeps this rule away from the emulated
+# uinput Xbox pad, which deliberately uses the same VID/PID but is virtual.
+# ID_CLASS must be non-empty: SDL guesses a device class from the kernel
+# capabilities when ID_INPUT_JOYSTICK is 0 and ID_CLASS is absent, which would
+# incorrectly re-add the pad.
+SUBSYSTEM=="input", KERNEL=="event*", SUBSYSTEMS=="usb", ATTRS{idVendor}=="045e", ATTRS{idProduct}=="028e", TEST=="/run/gpd-control-center/controller-emulated", ENV{ID_INPUT_JOYSTICK}="0", ENV{ID_CLASS}="gpdcc-hidden"
+SUBSYSTEM=="input", KERNEL=="js*", SUBSYSTEMS=="usb", ATTRS{idVendor}=="045e", ATTRS{idProduct}=="028e", TEST=="/run/gpd-control-center/controller-emulated", ENV{ID_INPUT_JOYSTICK}="0", ENV{ID_CLASS}="gpdcc-hidden"

@@ -93,6 +93,7 @@ public sealed class ControllerPipeline : IDisposable
             Ds4.Descriptor, Ds4.Vendor, Ds4.Product,
             0x0100, 0x05, Ds4.GetFeatureReport);
         if (_uhid is null) throw new InvalidOperationException("Could not create UHID DualShock 4 device");
+        PhysicalPadHider.Hide();
 
         _state.NintendoAb = _cfg.NintendoAb;
         _lastImuNs = 0;
@@ -153,6 +154,7 @@ public sealed class ControllerPipeline : IDisposable
         var backPath = FindBackButtons();
         if (backPath is not null) _back = EvdevDevice.Open(backPath, grab: false);
         using var output = UinputGamepad.Create(GamepadProfile.Xbox360) ?? throw new InvalidOperationException("Could not create uinput Xbox device");
+        PhysicalPadHider.Hide();
         _state.NintendoAb = _cfg.NintendoAb;
         SetStatus(new ControllerStatus
         {
@@ -219,6 +221,7 @@ public sealed class ControllerPipeline : IDisposable
             SwitchPro.Descriptor, SwitchPro.Vendor, SwitchPro.Product,
             0x0100, 0x05, null);
         if (_uhid is null) throw new InvalidOperationException("Could not create UHID Switch Pro device");
+        PhysicalPadHider.Hide();
 
         _state.NintendoAb = _cfg.NintendoAb;
         _lastImuNs = 0;
@@ -637,5 +640,6 @@ public sealed class ControllerPipeline : IDisposable
         _back = null;
         _gamepad = null;
         _switchMac = null;
+        PhysicalPadHider.Restore();
     }
 }

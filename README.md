@@ -17,7 +17,8 @@ cluster:
 - **Fan** — firmware auto, full speed, or smooth manual Edge/Tctl curves.
 - **Controller** — Bluetooth DualShock 4 (PS4) with gyro, touchpad and rumble
   passthrough; native Bluetooth Switch Pro with gyro and rumble; Xbox 360
-  uinput (no gyro, gyro UI hidden).
+  uinput (no gyro, gyro UI hidden). The built-in Xbox 360 pad is hidden from
+  SDL while a virtual pad is active, so games see only one controller.
 - **Gyro preview / axis mapping** — live 3D cuboid with X/Y/Z axes, driven by
   the real IMU. Each gyro axis can select its source X/Y/Z and be inverted; this
   applies to both the PS4 report and the preview.
