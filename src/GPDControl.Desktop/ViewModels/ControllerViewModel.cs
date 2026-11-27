@@ -46,6 +46,7 @@ public partial class ControllerViewModel : PageViewModel
     [ObservableProperty] private string _gyroRates = "";
 
     public bool ShowGyroControls => IsDualSense && GyroEnabled;
+    public bool IsLoaded => _loaded;
 
     public string GyroMapSummary
     {
@@ -157,6 +158,7 @@ public partial class ControllerViewModel : PageViewModel
             GyroYInvert = axes.YInvert;
             GyroZInvert = axes.ZInvert;
             _loaded = true;
+            OnPropertyChanged(nameof(IsLoaded));
         }
 
         StateText = s.Controller.State switch
