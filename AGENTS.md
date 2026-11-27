@@ -44,6 +44,10 @@ These rules exist because an accidental `chmod 666 /dev` made the system
 unusable until reboot. Treat any command that can change path resolution,
 permissions, ownership, mounts, or boot files as destructive.
 
+- **Never** run `shutdown`, `reboot`, `poweroff`, `halt`, or
+  `systemctl poweroff/reboot/suspend/hibernate`, and never schedule them.
+  Power-state changes are controlled by the user only, even after a task is
+  complete.
 - **Never** run `chmod`, `chown`, `setfacl`, `mount`, `umount`, `swapoff`,
   `rm -rf`, or `dd` against system directories: `/`, `/dev`, `/proc`, `/sys`,
   `/run`, `/etc`, `/usr`, `/boot`, `/var`, `/home`, or their immediate
