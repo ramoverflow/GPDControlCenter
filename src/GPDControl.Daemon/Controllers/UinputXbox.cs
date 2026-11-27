@@ -15,19 +15,21 @@ public sealed class UinputXbox : IDisposable
     private const nuint UI_SET_ABSBIT = 0x40045567;
 
     private int _fd = -1;
+    private bool _elite;
     private readonly XboxLast _last = new();
 
     private sealed class XboxLast
     {
         public int Lx, Ly, Rx, Ry, Lt, Rt, HatX, HatY;
         public bool A, B, X, Y, Lb, Rb, Start, Select, Mode, Ls, Rs, Up, Down, Left, Right;
+        public bool ExtraL1, ExtraR1;
     }
 
     public bool Available => _fd >= 0;
 
-    public static UinputXbox? Create()
+    public static UinputXbox? Create(bool elite = false)
     {
-        var dev = new UinputXbox();
+        var dev = new UinputXbox { _elite = elite };
         if (!dev.Setup()) { dev.Dispose(); return null; }
         return dev;
     }
@@ -42,8 +44,14 @@ public sealed class UinputXbox : IDisposable
             Io(UI_SET_EVBIT, 3); // EV_ABS
             Io(UI_SET_EVBIT, 0); // EV_SYN
 
-            foreach (var code in new ushort[] { 0x130, 0x131, 0x133, 0x134, 0x136, 0x137, 0x13A, 0x13B, 0x13C, 0x13D, 0x13E, 0x220, 0x221, 0x222, 0x223 })
-                Io(UI_SET_KEYBIT, code);
+            var keys = new List<ushort> { 0x130, 0x131, 0x133, 0x134, 0x136, 0x137, 0x13A, 0x13B, 0x13C, 0x13D, 0x13E, 0x220, 0x221, 0x222, 0x223 };
+            if (_elite)
+            {
+                // HHD Xbox Elite paddle mapping: L4/R4 -> HAPPY7/HAPPY5.
+                keys.Add(0x2C6);
+                keys.Add(0x2C4);
+            }
+            foreach (var code in keys) Io(UI_SET_KEYBIT, code);
 
             foreach (var (code, min, max) in new (ushort, int, int)[]
                      {
@@ -64,8 +72,14 @@ public sealed class UinputXbox : IDisposable
             unsafe
             {
                 var setup = new UinputSetup();
-                setup.Id = new Native.InputId { BusType = 0x03, Vendor = 0x045E, Product = 0x028E, Version = 0x0114 };
-                var name = Encoding.UTF8.GetBytes("Microsoft X-Box 360 pad");
+                setup.Id = new Native.InputId
+                {
+                    BusType = 0x03,
+                    Vendor = 0x045E,
+                    Product = _elite ? (ushort)0x02E3 : (ushort)0x028E,
+                    Version = 0x0114
+                };
+                var name = Encoding.UTF8.GetBytes(_elite ? "Xbox Elite" : "Microsoft X-Box 360 pad");
                 for (var i = 0; i < Math.Min(name.Length, 79); i++) setup.Name[i] = name[i];
                 if (Native.ioctl(_fd, UI_DEV_SETUP, &setup) < 0) return false;
             }
@@ -116,6 +130,11 @@ public sealed class UinputXbox : IDisposable
         changed |= Key(0x13C, s.Mode, ref _last.Mode);
         changed |= Key(0x13D, s.Ls, ref _last.Ls);
         changed |= Key(0x13E, s.Rs, ref _last.Rs);
+        if (_elite)
+        {
+            changed |= Key(0x2C6, s.ExtraL1, ref _last.ExtraL1);
+            changed |= Key(0x2C4, s.ExtraR1, ref _last.ExtraR1);
+        }
         changed |= Key(0x220, s.HatY < -0.5f, ref _last.Up);
         changed |= Key(0x221, s.HatY > 0.5f, ref _last.Down);
         changed |= Key(0x222, s.HatX < -0.5f, ref _last.Left);

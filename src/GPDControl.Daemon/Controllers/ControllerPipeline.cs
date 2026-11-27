@@ -43,7 +43,7 @@ public sealed class ControllerPipeline : IDisposable
 
     public void Run()
     {
-        if (_cfg.Mode == ControllerMode.Xbox)
+        if (_cfg.Mode is ControllerMode.Xbox or ControllerMode.XboxElite)
         {
             RunXbox();
             return;
@@ -78,16 +78,12 @@ public sealed class ControllerPipeline : IDisposable
             if (_imu is null) Logger.Warn("Controller: IMU unavailable, gyro disabled.");
         }
 
-        var compat = _cfg.Mode == ControllerMode.DualSenseCompat;
         var uniq = ReadMachineId();
         _uhid = UhidDevice.Create(
-            compat
-                ? "Sony Interactive Entertainment DualSense Wireless Controller"
-                : "Sony Interactive Entertainment DualSense Edge Wireless Controller",
+            "Sony Interactive Entertainment DualSense Edge Wireless Controller",
             "gpdcc/main", uniq,
-            DualSense.DescriptorUsb, DualSense.Vendor,
-            compat ? DualSense.Product : DualSense.ProductEdge,
-            DualSense.DescriptorVersion, 0x03);
+            DualSense.DescriptorBt, DualSense.Vendor, DualSense.ProductEdge,
+            DualSense.DescriptorVersion, 0x05, bluetooth: true);
         if (_uhid is null) throw new InvalidOperationException("Could not create UHID DualSense device");
 
         _state.NintendoAb = _cfg.NintendoAb;
@@ -107,7 +103,7 @@ public sealed class ControllerPipeline : IDisposable
             TouchpadPresent = _touch is not null,
             BackButtonsPresent = _back is not null,
             ReportHz = reportHz,
-            EmulatedName = compat ? "DualSense (compatible USB)" : "DualSense Edge",
+            EmulatedName = "DualSense Edge (Bluetooth)",
             LastError = null
         });
         Logger.Info($"Controller: DualSense Edge emulation running at {reportHz} Hz.");
@@ -134,7 +130,7 @@ public sealed class ControllerPipeline : IDisposable
             if (now - _lastReportTicks >= reportIntervalTicks)
             {
                 _lastReportTicks = now;
-                _uhid?.SendInput(DualSense.BuildReport(_state, _sequence++, !compat));
+                _uhid?.SendInput(DualSense.BuildReport(_state, _sequence++, bluetooth: true, edgePaddles: true));
             }
         }
     }
@@ -146,21 +142,22 @@ public sealed class ControllerPipeline : IDisposable
         _gamepad = EvdevDevice.Open(gamepadPath, grab: true) ?? throw new InvalidOperationException("Could not open physical gamepad");
         var backPath = FindBackButtons();
         if (backPath is not null) _back = EvdevDevice.Open(backPath, grab: false);
-        using var output = UinputXbox.Create() ?? throw new InvalidOperationException("Could not create uinput Xbox device");
+        var elite = _cfg.Mode == ControllerMode.XboxElite;
+        using var output = UinputXbox.Create(elite) ?? throw new InvalidOperationException("Could not create uinput Xbox device");
         _state.NintendoAb = _cfg.NintendoAb;
         SetStatus(new ControllerStatus
         {
             State = "running",
-            Mode = ControllerMode.Xbox,
+            Mode = _cfg.Mode,
             Running = true,
             GamepadPresent = true,
             ImuPresent = false,
             TouchpadPresent = false,
             BackButtonsPresent = _back is not null,
             ReportHz = 125,
-            EmulatedName = "Xbox 360"
+            EmulatedName = elite ? "Xbox Elite" : "Xbox 360"
         });
-        Logger.Info("Controller: Xbox 360 uinput emulation running.");
+        Logger.Info($"Controller: {(elite ? "Xbox Elite" : "Xbox 360")} uinput emulation running.");
         var fds = new List<Native.PollFd>
         {
             new() { Fd = _gamepad.Fd, Events = Native.POLLIN }

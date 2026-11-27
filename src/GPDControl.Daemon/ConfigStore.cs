@@ -148,6 +148,8 @@ public sealed class ConfigStore
             c.Fan.Curve = c.Fan.Sensor == FanSensor.Tctl ? FanDefaults.DefaultTctlCurve() : FanDefaults.DefaultEdgeCurve();
 
         c.Controller ??= new ControllerConfig();
+        if (c.Controller.Mode == ControllerMode.DualSenseCompat)
+            c.Controller.Mode = ControllerMode.DualSense;
         c.Controller.ImuHz = c.Controller.ImuHz switch
         {
             100 or 200 or 400 or 800 => c.Controller.ImuHz,

@@ -26,17 +26,17 @@
                   </DataTemplate>
                 </ComboBox.ItemTemplate>
               </ComboBox>
-              <TextBlock Text="Eden/SDL2 请选择“DualSense（Eden/兼容 USB）”；Steam 的背键/Edge 功能请选择“DualSense Edge”。切换后请重启 Eden 或重新打开输入设置。" Classes="muted" TextWrapping="Wrap" />
+              <TextBlock Text="DualSense Edge 使用蓝牙模拟，支持体感；Xbox 360 / Xbox Elite 不支持体感，选择后会隐藏体感设置。切换后请重启 Eden 或重新打开输入设置。" Classes="muted" TextWrapping="Wrap" />
             </StackPanel>
 
-            <CheckBox Content="启用体感（IMU）" IsChecked="{Binding GyroEnabled}" />
+            <CheckBox Content="启用体感（IMU）" IsChecked="{Binding GyroEnabled}" IsVisible="{Binding IsDualSense}" />
 
-            <StackPanel Spacing="6">
+            <StackPanel Spacing="6" IsVisible="{Binding IsDualSense}">
               <TextBlock Text="IMU 采样率" Classes="muted" />
               <ComboBox ItemsSource="{Binding ImuRates}" SelectedItem="{Binding ImuHz}" HorizontalAlignment="Stretch" />
             </StackPanel>
 
-            <Border Background="{StaticResource Bg2}" CornerRadius="8" Padding="10">
+            <Border Background="{StaticResource Bg2}" CornerRadius="8" Padding="10" IsVisible="{Binding IsDualSense}">
               <StackPanel Spacing="8">
                 <TextBlock Text="体感轴映射（陀螺仪）" FontWeight="SemiBold" />
                 <Grid ColumnDefinitions="42,*,58" RowDefinitions="Auto,Auto,Auto" RowSpacing="6" ColumnSpacing="6">
@@ -136,16 +136,18 @@
               <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding BackButtonsText}" />
             </Grid>
 
-            <Border Height="1" Background="{StaticResource Bg3}" Margin="0,4" />
-            <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Text="体感预览" Classes="h2" />
-              <TextBlock Grid.Column="1" Text="X 红 · Y 绿 · Z 蓝" Classes="muted" VerticalAlignment="Center" />
-            </Grid>
-            <Border Background="{StaticResource Bg2}" CornerRadius="8" Height="260">
-              <controls:GyroCuboid Orientation="{Binding Orientation}" Live="{Binding GyroLive}" />
-            </Border>
-            <TextBlock Text="{Binding GyroAngles}" FontWeight="SemiBold" />
-            <TextBlock Text="{Binding GyroRates}" Classes="muted" />
+            <StackPanel Spacing="12" IsVisible="{Binding IsDualSense}">
+              <Border Height="1" Background="{StaticResource Bg3}" Margin="0,4" />
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="体感预览" Classes="h2" />
+                <TextBlock Grid.Column="1" Text="X 红 · Y 绿 · Z 蓝" Classes="muted" VerticalAlignment="Center" />
+              </Grid>
+              <Border Background="{StaticResource Bg2}" CornerRadius="8" Height="260">
+                <controls:GyroCuboid Orientation="{Binding Orientation}" Live="{Binding GyroLive}" />
+              </Border>
+              <TextBlock Text="{Binding GyroAngles}" FontWeight="SemiBold" />
+              <TextBlock Text="{Binding GyroRates}" Classes="muted" />
+            </StackPanel>
 
             <Border Height="1" Background="{StaticResource Bg3}" Margin="0,4" />
             <TextBlock Text="提示" Classes="h2" />

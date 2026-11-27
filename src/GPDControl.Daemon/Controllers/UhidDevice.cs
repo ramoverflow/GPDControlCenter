@@ -25,18 +25,21 @@ public sealed class UhidDevice : IDisposable
     public int Fd => _fd;
     public string Name { get; }
 
-    private UhidDevice(int fd, string name)
+    private UhidDevice(int fd, string name, bool bluetooth)
     {
         _fd = fd;
         Name = name;
+        Bluetooth = bluetooth;
     }
 
+    public bool Bluetooth { get; }
+
     public static UhidDevice? Create(string name, string phys, string uniq, byte[] descriptor,
-        ushort vendor, ushort product, ushort version = 256, ushort bus = 0x03)
+        ushort vendor, ushort product, ushort version = 256, ushort bus = 0x03, bool bluetooth = false)
     {
         var fd = Native.open("/dev/uhid", Native.O_RDWR | Native.O_NONBLOCK | Native.O_CLOEXEC);
         if (fd < 0) return null;
-        var dev = new UhidDevice(fd, name);
+        var dev = new UhidDevice(fd, name, bluetooth);
         try
         {
             var buf = new byte[280 + descriptor.Length];
@@ -103,7 +106,7 @@ public sealed class UhidDevice : IDisposable
                 var id = BinaryPrimitives.ReadUInt32LittleEndian(_readBuf.AsSpan(4, 4));
                 var rnum = _readBuf[8];
                 if (DualSense.StockReports.TryGetValue(rnum, out var report))
-                    SendGetReportReply(id, 0, report);
+                    SendGetReportReply(id, 0, Bluetooth ? DualSense.SignFeatureReport(report) : report);
                 else
                     SendGetReportReply(id, 1, []);
                 break;

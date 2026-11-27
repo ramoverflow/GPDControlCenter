@@ -15,7 +15,7 @@ public sealed record GyroAxisOption(int Value, string Label);
 public partial class ControllerViewModel : PageViewModel
 {
     public override string Title => "控制器";
-    public override string Subtitle => "DualSense Edge / 兼容 USB / Xbox / 体感";
+    public override string Subtitle => "DualSense Edge（蓝牙）/ Xbox 360 / Xbox Elite";
 
     private bool _loaded;
 
@@ -41,14 +41,15 @@ public partial class ControllerViewModel : PageViewModel
     [ObservableProperty] private string _lastError = "";
     [ObservableProperty] private Quaternion _orientation = Quaternion.Identity;
     [ObservableProperty] private bool _gyroLive;
+    [ObservableProperty] private bool _isDualSense = true;
     [ObservableProperty] private string _gyroAngles = "体感未启动";
     [ObservableProperty] private string _gyroRates = "";
 
     public IReadOnlyList<ControllerModeOption> Modes { get; } = new[]
     {
-        new ControllerModeOption(ControllerMode.DualSense, "DualSense Edge（Steam/背键）"),
-        new ControllerModeOption(ControllerMode.DualSenseCompat, "DualSense（Eden/兼容 USB）"),
-        new ControllerModeOption(ControllerMode.Xbox, "Xbox 360"),
+        new ControllerModeOption(ControllerMode.DualSense, "DualSense Edge（蓝牙/体感）"),
+        new ControllerModeOption(ControllerMode.Xbox, "Xbox 360（无体感）"),
+        new ControllerModeOption(ControllerMode.XboxElite, "Xbox Elite（无体感）"),
         new ControllerModeOption(ControllerMode.Disabled, "禁用"),
     };
 
@@ -73,6 +74,11 @@ public partial class ControllerViewModel : PageViewModel
         new GyroAxisOption(1, "Y"),
         new GyroAxisOption(2, "Z"),
     };
+
+    partial void OnSelectedModeChanged(ControllerModeOption? value)
+    {
+        IsDualSense = value?.Value == ControllerMode.DualSense;
+    }
 
     public ControllerViewModel(DaemonClient client) : base(client)
     {

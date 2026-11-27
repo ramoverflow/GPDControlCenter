@@ -42,9 +42,10 @@ Read it before changing code, packaging, or the live system.
 
 Supported:
 
-- DualSense Edge emulation with gyro, touchpad, back buttons, rumble passthrough.
-- DualSense “compat USB” mode (PID 0x0CE6) for SDL2/Eden compatibility.
-- Xbox 360 uinput fallback.
+- DualSense Edge emulation over **Bluetooth** with gyro, touchpad, back buttons
+  and rumble passthrough (HHD-compatible EDGE/BT mode).
+- Xbox 360 uinput mode (no gyro).
+- Xbox Elite uinput mode (no gyro; HHD disables motion for this theme).
 - TDP via ALIB/acpi_call.
 - gpdfan fan curves (Auto / Manual / Full).
 - WinControls v1 (mouse mode, triggers, L4/R4, vibration, deadzones).
@@ -256,19 +257,24 @@ cleans the IIO trigger. If a process is SIGKILLed, the next start cleans the sta
 - If an axis is visually inverted, adjust the mapping in
   `ControllerPipeline.ProcessImu` / `UpdateOrientation`, not the UI projection.
 
-## DualSense compatibility modes
+## Controller output modes
 
-- `ControllerMode.DualSense` = **USB DualSense Edge** (VID 054C, PID 0DF2).
-  Best for Steam Input: gyro, touchpad, Edge paddles/back buttons.
-- `ControllerMode.DualSenseCompat` = **USB standard DualSense** (PID 0CE6).
-  Eden (and its bundled SDL2) only carries a mapping for USB 0CE6 and Bluetooth
-  Edge 0DF2; USB Edge 0DF2 is absent from its controller DB. Use compat USB for
-  Eden. Edge paddles are intentionally not encoded in this mode.
-- HHD used Bluetooth Edge by default, which is why Eden worked there. A future
-  Bluetooth Edge mode would restore paddles while matching that mapping; the
-  compat mode is the low-risk path for now.
-- After changing modes, restart/refresh Eden; SDL controller enumeration is not
-  always live in the emulator's input dialog.
+- `ControllerMode.DualSense` = **Bluetooth DualSense Edge** (VID 054C, PID 0DF2,
+  Bus 0005). This is the HHD-compatible default. Gyro, touchpad and Edge paddles
+  are supported. Eden's bundled SDL2 contains a Bluetooth Edge mapping, so this
+  is also the mode to use for Eden.
+- `ControllerMode.Xbox` = **Xbox 360 uinput**. No gyro; the UI hides all gyro
+  controls and the 3D preview.
+- `ControllerMode.XboxElite` = **Xbox Elite uinput** (VID 045E, PID 02E3).
+  HHD explicitly disables motion for this theme; treat it as no-gyro and keep the
+  gyro UI hidden. L4/R4 map to `BTN_TRIGGER_HAPPY7/5`.
+- `ControllerMode.DualSenseCompat` is a legacy enum value retained only for
+  old config migration; `ConfigStore.Validate` maps it to `DualSense`. Do not
+  expose it in the UI.
+- Do not use USB Edge (PID 0DF2, Bus 0003) as the default: Eden's bundled SDL2
+  controller DB lacks that mapping, even though Steam/kernel handle it.
+- After changing output mode, restart/refresh Eden; SDL controller enumeration
+  is not always live in the emulator input dialog.
 
 ## UI notes
 

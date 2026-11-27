@@ -15,9 +15,9 @@ cluster:
 - **TDP** — ALIB limits, Quiet/Balanced/Performance/Custom presets, Boost,
   temperature target, 4–28 W (advanced up to 32 W).
 - **Fan** — firmware auto, full speed, or smooth manual Edge/Tctl curves.
-- **Controller** — DualSense Edge emulation with gyro, touchpad, back buttons,
-  rumble passthrough; a standard USB DualSense compatibility mode for
-  SDL2/Eden; Xbox 360 uinput fallback.
+- **Controller** — HHD-compatible Bluetooth DualSense Edge emulation with gyro,
+  touchpad and back buttons; Xbox 360 and Xbox Elite uinput modes (no gyro,
+  gyro UI hidden).
 - **Gyro preview / axis mapping** — live 3D cuboid with X/Y/Z axes, driven by
   the real IMU. Each gyro axis can select its source X/Y/Z and be inverted; this
   applies to both the DualSense report and the preview.
