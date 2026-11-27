@@ -22,6 +22,7 @@ public sealed class ControllerPipeline : IDisposable
     private EvdevDevice? _touch;
     private IioImu? _imu;
     private UhidDevice? _uhid;
+    private byte[]? _switchMac;
     private readonly ControllerState _state = new();
     private readonly List<Native.PollFd> _fds = new();
     private int _sequence;
@@ -195,42 +196,70 @@ public sealed class ControllerPipeline : IDisposable
         var gamepadPath = FindGamepad();
         if (gamepadPath is null) throw new InvalidOperationException("Xbox 360 pad not found (device may be in Mouse mode)");
         _gamepad = EvdevDevice.Open(gamepadPath, grab: true) ?? throw new InvalidOperationException("Could not open physical gamepad");
+        Logger.Info($"Controller: physical gamepad {gamepadPath} ({_gamepad.Name})");
+
         var backPath = FindBackButtons();
-        if (backPath is not null) _back = EvdevDevice.Open(backPath, grab: false);
-        using var output = UinputGamepad.Create(GamepadProfile.SwitchPro) ?? throw new InvalidOperationException("Could not create uinput Switch Pro device");
+        if (backPath is not null)
+        {
+            _back = EvdevDevice.Open(backPath, grab: false);
+            if (_back is not null) Logger.Info($"Controller: back buttons {backPath}");
+        }
+
+        if (_cfg.GyroEnabled)
+        {
+            _imu = IioImu.Open(_cfg.ImuHz);
+            if (_imu is null) Logger.Warn("Controller: IMU unavailable, gyro disabled.");
+        }
+
+        var macText = ReadMacAddress();
+        _switchMac = Convert.FromHexString(macText.Replace(":", ""));
+        _uhid = UhidDevice.Create(
+            "Pro Controller",
+            "gpdcc/main", macText,
+            SwitchPro.Descriptor, SwitchPro.Vendor, SwitchPro.Product,
+            0x0100, 0x05, null);
+        if (_uhid is null) throw new InvalidOperationException("Could not create UHID Switch Pro device");
+
+        _state.NintendoAb = _cfg.NintendoAb;
+        _lastImuNs = 0;
+        _orientation = Quaternion.Identity;
+        _orientationInitialized = false;
+        _tiltInvalidSinceNs = 0;
+        _lastReportTicks = 0;
+        _gyro.Set(null);
+        BuildPollList();
         SetStatus(new ControllerStatus
         {
             State = "running",
             Mode = _cfg.Mode,
             Running = true,
             GamepadPresent = true,
-            ImuPresent = false,
+            ImuPresent = _imu is not null,
             TouchpadPresent = false,
             BackButtonsPresent = _back is not null,
-            ReportHz = 125,
-            EmulatedName = "Switch Pro Controller"
+            ReportHz = 100,
+            EmulatedName = "Nintendo Switch Pro Controller",
+            LastError = null
         });
-        Logger.Info("Controller: Switch Pro uinput emulation running.");
-        var fds = new List<Native.PollFd>
-        {
-            new() { Fd = _gamepad.Fd, Events = Native.POLLIN }
-        };
-        if (_back is not null) fds.Add(new() { Fd = _back.Fd, Events = Native.POLLIN });
-        var poll = fds.ToArray();
+        Logger.Info($"Controller: Switch Pro HID emulation running at 100 Hz (IMU {(_imu is not null ? "on" : "off")}).");
+
+        var poll = _fds.ToArray();
         var lastConfig = _cfg;
-        var lastUpdate = 0L;
-        var interval = Stopwatch.Frequency / 125;
+        var interval = Stopwatch.Frequency / 100;
         while (!_ct.IsCancellationRequested)
         {
             if (!ReferenceEquals(_config.Snapshot().Controller, lastConfig)) break;
-            Native.poll(poll, (nuint)poll.Length, 4);
-            _gamepad.ReadEvents(ProcessGamepad);
+            Native.poll(poll, (nuint)poll.Length, 5);
+            _gamepad?.ReadEvents(ProcessGamepad);
             _back?.ReadEvents(ProcessBackButton);
+            _uhid?.ReadEvents(ProcessSwitchOutput);
+            if (_imu is not null) ProcessImu();
+
             var now = Stopwatch.GetTimestamp();
-            if (now - lastUpdate >= interval)
+            if (now - _lastReportTicks >= interval)
             {
-                lastUpdate = now;
-                output.Update(_state);
+                _lastReportTicks = now;
+                _uhid?.SendInput(SwitchPro.BuildFullReport(_state, (byte)_sequence++, _imu is not null));
             }
         }
     }
@@ -338,6 +367,18 @@ public sealed class ControllerPipeline : IDisposable
     {
         if (_gamepad is null) return;
         Ds4.ProcessOutputReport(data, (strong, weak) => _gamepad.UploadRumble(strong, weak));
+    }
+
+    private void ProcessSwitchOutput(byte[] data)
+    {
+        if (_uhid is null || _switchMac is null) return;
+        SwitchPro.ProcessOutputReport(data,
+            (strong, weak) => _gamepad?.UploadRumble(strong, weak),
+            (command, request) =>
+            {
+                _uhid.SendInput(SwitchPro.BuildSubcommandReply(
+                    command, request, _state, (byte)_sequence++, _switchMac));
+            });
     }
 
     private void ProcessImu()
@@ -595,5 +636,6 @@ public sealed class ControllerPipeline : IDisposable
         _touch = null;
         _back = null;
         _gamepad = null;
+        _switchMac = null;
     }
 }

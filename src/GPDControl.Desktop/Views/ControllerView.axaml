@@ -26,10 +26,11 @@
                   </DataTemplate>
                 </ComboBox.ItemTemplate>
               </ComboBox>
-              <TextBlock Text="PS4 使用蓝牙 DualShock 4 模拟，支持体感和触摸板；Xbox 360 / Switch Pro 不支持体感，选择后会隐藏体感设置。切换后请重启 Eden 或重新打开输入设置。" Classes="muted" TextWrapping="Wrap" />
+              <TextBlock Text="PS4 使用蓝牙 DualShock 4 模拟，支持体感和触摸板；Switch Pro 使用原生蓝牙 HID，支持体感（无触摸板）；Xbox 360 不支持体感。切换后请重启 Eden 或重新打开输入设置。" Classes="muted" TextWrapping="Wrap" />
+              <TextBlock Text="Eden 里会同时看到模拟手柄和本机的 Xbox 360 手柄；Xbox 360 手柄已被守护进程独占，请在 Eden 中把它设为 None，只保留模拟手柄。" Classes="muted" TextWrapping="Wrap" />
             </StackPanel>
 
-            <CheckBox Content="启用体感（IMU）" IsChecked="{Binding GyroEnabled}" IsVisible="{Binding IsPlayStation}" />
+            <CheckBox Content="启用体感（IMU）" IsChecked="{Binding GyroEnabled}" IsVisible="{Binding SupportsGyro}" />
 
             <StackPanel Spacing="6" IsVisible="{Binding ShowGyroControls}">
               <TextBlock Text="IMU 采样率" Classes="muted" />

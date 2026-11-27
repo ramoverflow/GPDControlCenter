@@ -7,3 +7,7 @@ SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="*Motion Sensors", TAG+="uacc
 SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="Wireless Controller*", TAG+="uaccess"
 SUBSYSTEM=="hidraw", ATTRS{idVendor}=="054c", ATTRS{idProduct}=="05c4", TAG+="uaccess"
 SUBSYSTEM=="hidraw", ATTRS{idVendor}=="054c", ATTRS{idProduct}=="09cc", TAG+="uaccess"
+
+# Emulated Switch Pro: allow the logged-in user's SDL/Eden session to open
+# the HIDAPI hidraw node for input, rumble and IMU.
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="057e", ATTRS{idProduct}=="2009", TAG+="uaccess"

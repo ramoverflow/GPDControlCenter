@@ -15,9 +15,9 @@ cluster:
 - **TDP** — ALIB limits, Quiet/Balanced/Performance/Custom presets, Boost,
   temperature target, 4–28 W (advanced up to 32 W).
 - **Fan** — firmware auto, full speed, or smooth manual Edge/Tctl curves.
-- **Controller** — Bluetooth DualShock 4 (PS4) emulation with gyro, touchpad
-  and rumble passthrough; Xbox 360 and Switch Pro uinput modes (no gyro, gyro
-  UI hidden).
+- **Controller** — Bluetooth DualShock 4 (PS4) with gyro, touchpad and rumble
+  passthrough; native Bluetooth Switch Pro with gyro and rumble; Xbox 360
+  uinput (no gyro, gyro UI hidden).
 - **Gyro preview / axis mapping** — live 3D cuboid with X/Y/Z axes, driven by
   the real IMU. Each gyro axis can select its source X/Y/Z and be inverted; this
   applies to both the PS4 report and the preview.

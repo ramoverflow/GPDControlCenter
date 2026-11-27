@@ -38,6 +38,37 @@ Read it before changing code, packaging, or the live system.
   no runtime XAML loading, no reflection-based view locator, no third-party
   chart/control libraries that are not AOT verified.
 
+## System safety rules (mandatory)
+
+These rules exist because an accidental `chmod 666 /dev` made the system
+unusable until reboot. Treat any command that can change path resolution,
+permissions, ownership, mounts, or boot files as destructive.
+
+- **Never** run `chmod`, `chown`, `setfacl`, `mount`, `umount`, `swapoff`,
+  `rm -rf`, or `dd` against system directories: `/`, `/dev`, `/proc`, `/sys`,
+  `/run`, `/etc`, `/usr`, `/boot`, `/var`, `/home`, or their immediate
+  children. This includes recursive and wildcard variants.
+- **Never** change permissions of a directory to make a device node or a
+  single file accessible. Device access belongs in udev rules shipped by the
+  RPM (`packaging/99-gpd-control-center.rules`), not in ad-hoc `chmod`.
+- **Never** pass an unquoted or unchecked variable to `chmod`, `chown`, `rm`,
+  `mv`, `dd`, or `mount`. Before the command, assert that the path is
+  non-empty, absolute, and the expected type:
+  `[ -n "$path" ] && [ -e "$path" ]` and, for devices, `[ -c "$path" ]`.
+  If the assertion fails, abort. Never let a failed expansion fall back to a
+  parent directory such as `/dev/`.
+- **Never** modify `/tmp` away from `1777`, and never chmod `/usr` or
+  `/usr/bin`. Fedora policy keeps `/usr/bin` and `/usr/lib` at `0555`.
+- If a test needs a temporary device node or permission change, prefer a
+  dedicated udev rule or an already-permitted group (`gpdcc`, `input`,
+  `video`). If a temporary `chmod` is unavoidable, use an explicit device
+  path, verify it with `stat`, and restore the original mode immediately.
+- Before running any command outside the repository build tree that changes
+  permissions, ownership, mounts, services, kernel modules, or boot files,
+  stop and ask the user for confirmation.
+- A shell command that fails its path/type assertion must be treated as
+  destructive and must not be retried with a broader path.
+
 ## Scope boundaries
 
 Supported:
@@ -45,8 +76,10 @@ Supported:
 - PS4 DualShock 4 emulation over **Bluetooth** with gyro, touchpad and rumble
   passthrough (native hid-playstation-compatible UHID device).
 - Xbox 360 uinput mode (no gyro).
-- Switch Pro uinput mode over Bluetooth (VID 057E/PID 2009, Bus 0005; no gyro,
-  SDL/Eden recognises it as a Switch Pro Controller).
+- Native Switch Pro HID emulation over Bluetooth (VID 057E/PID 2009, Bus 0005;
+  gyro and rumble passthrough; no touchpad, HD rumble or NFC). SDL/Eden
+  recognises it as `Nintendo Switch Pro Controller` and reads its IMU through
+  the SDL sensor API.
 - TDP via ALIB/acpi_call.
 - gpdfan fan curves (Auto / Manual / Full).
 - WinControls v1 (mouse mode, triggers, L4/R4, vibration, deadzones).
@@ -102,8 +135,11 @@ Explicitly out of scope:
 - `src/GPDControl.Daemon/Controllers/IioImu.cs` — bmi260 buffer/trigger.
 - `src/GPDControl.Daemon/Controllers/Ds4.cs` — Bluetooth DualShock 4 descriptor,
   input report builder and feature reports.
+- `src/GPDControl.Daemon/Controllers/SwitchPro.cs` — native Switch Pro HID
+  descriptor, 0x30 input reports, 0x21 subcommand replies, SPI calibration and
+  rumble decode.
 - `src/GPDControl.Daemon/Controllers/UhidDevice.cs` — UHID create/input/feature replies.
-- `src/GPDControl.Daemon/Controllers/UinputGamepad.cs` — Xbox 360 / Switch Pro uinput.
+- `src/GPDControl.Daemon/Controllers/UinputGamepad.cs` — Xbox 360 uinput.
 - `src/GPDControl.Daemon/TdpService.cs` — ALIB writes/AC/resume reapply.
 - `src/GPDControl.Daemon/FanService.cs` — gpdfan curves/safety.
 - `src/GPDControl.Daemon/WinControlsService.cs` — EC config read/write/backup.
@@ -241,6 +277,16 @@ cleans the IIO trigger. If a process is SIGKILLed, the next start cleans the sta
 10. UI socket access requires `gpdcc` group membership. After `usermod`, the
     current GNOME session is not updated; log out/in or reboot. For development,
     launch with `sg gpdcc -c /usr/bin/gpd-control-center`.
+11. `/dev` must stay `0755 root:root`. Never chmod `/dev`, even for a single
+    hidraw test. Changing it to `0666` removes the execute bit and breaks every
+    path lookup under `/dev`; the daemon, shell spawns and login can all fail.
+    Use the packaged udev rules or `sg gpdcc` for device access instead.
+12. If gyro/accel are exactly zero after repeated controller pipeline restarts,
+    check `dmesg` for `bmi270_trigger_handler` / `__i2c_transfer` warnings. The
+    BMI270 IRQ path can wedge after aggressive trigger teardown. Stop the
+    daemon, `modprobe -r bmi270_i2c bmi270_core`, `modprobe bmi270_i2c`, then
+    restart; a reboot also clears it. Do not keep cycling triggers while it is
+    wedged.
 
 ## Gyro preview
 
@@ -277,9 +323,23 @@ cleans the IIO trigger. If a process is SIGKILLed, the next start cleans the sta
   expose gyro/accel through the controller sensor API.
 - `ControllerMode.Xbox` = **Xbox 360 uinput** (VID 045E, PID 028E, Bus 0003).
   No gyro; the UI hides all gyro controls and the 3D preview.
-- `ControllerMode.SwitchPro` = **Switch Pro uinput** (VID 057E, PID 2009,
-  Bus 0005, name `Nintendo Switch Pro Controller`). SDL/Eden recognises it as a
-  Switch Pro Controller. It is a generic gamepad: no gyro, no touchpad.
+- `ControllerMode.SwitchPro` = **native Nintendo Switch Pro HID** (VID 057E,
+  PID 2009, Bus 0005, name `Pro Controller`). SDL's HIDAPI switch driver opens
+  the hidraw node and renames it to `Nintendo Switch Pro Controller`; gyro and
+  accel are exposed through the SDL sensor API. No touchpad, HD rumble or NFC.
+  The kernel's `hid-nintendo` driver also binds and creates `Pro Controller`
+  and `Pro Controller (IMU)` input nodes. Keep it bound: unbinding it removes
+  the hidraw node that SDL's HIDAPI switch driver needs, and SDL/Eden then lose
+  the controller entirely. SDL dedupes the kernel nodes and exposes only the
+  HIDAPI gamepad.
+- The Switch Pro HID descriptor must keep the top-level Generic Desktop/Game Pad
+  usage (1/5). SDL's HIDAPI "controllers only" filter drops a descriptor whose
+  top-level usage is vendor-defined.
+- Switch Pro input report 0x30 carries three 12-byte IMU samples. SDL shuffles
+  the Switch axes to match PlayStation (`outX=-rawY`, `outY=rawZ`,
+  `outZ=-rawX`; gyro likewise), so the report builder must invert that mapping:
+  `rawX=-az`, `rawY=-ax`, `rawZ=ay`; `rawGyroX=-gz`, `rawGyroY=-gx`,
+  `rawGyroZ=gy`. The 0x30 sample rate is 100 Hz in this implementation.
 - Legacy enum values `DualSense`, `DualSenseCompat`, `XboxElite` are retained
   only for config migration. `ConfigStore.Validate` maps the first two to `Ps4`
   and `XboxElite` to `Xbox`. Do not expose them in the UI.
@@ -317,7 +377,7 @@ cleans the IIO trigger. If a process is SIGKILLed, the next start cleans the sta
 ```bash
 sudo gpd-daemon --diagnose
 systemctl is-active gpd-daemon
-stat -c '%a %n' /tmp           # must be 1777
+stat -c '%a %n' /tmp /dev /usr/bin   # 1777, 755, 555
 ls -l /run/gpd-control-center/daemon.sock
 ```
 
@@ -326,8 +386,10 @@ Manual checks:
 - [ ] PS4 mode creates `Wireless Controller`, `... Motion Sensors` and
       `... Touchpad`; SDL2/SDL3 report `PS4 Controller` with gyro/accel sensors.
 - [ ] Motion Sensors event produces data; 3D cuboid is stable at rest and rotates.
-- [ ] Switch Pro mode appears as `Nintendo Switch Pro Controller` and SDL sees a
-      gamepad on Bus 0005.
+- [ ] Switch Pro mode appears as `Nintendo Switch Pro Controller` on Bus 0005;
+      SDL3 reports `gyro=1 accel=1` with accel ≈ 9.8 m/s² at rest.
+- [ ] Eden shows exactly the emulated pad plus the physical Xbox 360 pad; set
+      the physical one to None (it is grabbed by the daemon and emits no input).
 - [ ] Back buttons L4/R4 still generate F20/F21 on the vendor interface.
 - [ ] Touchpad remains usable in Desktop mode.
 - [ ] TDP 15/28 W applies; no repeated reapply in journal.
@@ -335,4 +397,4 @@ Manual checks:
 - [ ] WinControls apply/restore survives controller re-enumeration.
 - [ ] Brightness and volume sliders work from Settings.
 - [ ] Xbox mode creates a virtual pad and can revert to PS4.
-- [ ] `/tmp` remains 1777; normal GNOME apps launch.
+- [ ] `/tmp` remains 1777, `/dev` 755, `/usr/bin` 555; normal GNOME apps launch.

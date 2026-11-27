@@ -15,7 +15,7 @@ public sealed record GyroAxisOption(int Value, string Label);
 public partial class ControllerViewModel : PageViewModel
 {
     public override string Title => "控制器";
-    public override string Subtitle => "PS4（蓝牙/体感）/ Xbox 360 / Switch Pro";
+    public override string Subtitle => "PS4（蓝牙/体感）/ Xbox 360 / Switch Pro（蓝牙/体感）";
 
     private bool _loaded;
 
@@ -45,7 +45,8 @@ public partial class ControllerViewModel : PageViewModel
     [ObservableProperty] private string _gyroAngles = "体感未启动";
     [ObservableProperty] private string _gyroRates = "";
 
-    public bool ShowGyroControls => IsPlayStation && GyroEnabled;
+    public bool SupportsGyro => SelectedMode?.Value is ControllerMode.Ps4 or ControllerMode.SwitchPro;
+    public bool ShowGyroControls => SupportsGyro && GyroEnabled;
     public bool ShowTouchpadControls => IsPlayStation;
     public bool IsLoaded => _loaded;
 
@@ -63,7 +64,7 @@ public partial class ControllerViewModel : PageViewModel
     {
         new ControllerModeOption(ControllerMode.Ps4, "PS4（蓝牙/体感）"),
         new ControllerModeOption(ControllerMode.Xbox, "Xbox 360（无体感）"),
-        new ControllerModeOption(ControllerMode.SwitchPro, "Switch Pro（蓝牙/无体感）"),
+        new ControllerModeOption(ControllerMode.SwitchPro, "Switch Pro（蓝牙/体感）"),
         new ControllerModeOption(ControllerMode.Disabled, "禁用"),
     };
 
@@ -92,6 +93,7 @@ public partial class ControllerViewModel : PageViewModel
     partial void OnSelectedModeChanged(ControllerModeOption? value)
     {
         IsPlayStation = value?.Value == ControllerMode.Ps4;
+        OnPropertyChanged(nameof(SupportsGyro));
         OnPropertyChanged(nameof(ShowGyroControls));
         OnPropertyChanged(nameof(ShowTouchpadControls));
     }
