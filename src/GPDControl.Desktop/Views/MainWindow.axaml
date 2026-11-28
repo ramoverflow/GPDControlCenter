@@ -66,7 +66,11 @@
     <!-- Footer -->
     <Border Grid.Row="2" Background="{StaticResource Bg1}" BorderBrush="{StaticResource Bg3}" BorderThickness="0,1,0,0" Padding="18,8">
       <Grid ColumnDefinitions="*,Auto">
-        <TextBlock Text="{Binding Footer}" Classes="muted" />
+        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" ToolTip.Tip="{Binding Footer}">
+          <TextBlock Text="A Product Made By" Classes="muted" VerticalAlignment="Center" />
+          <Image Source="avares://gpd-control-center/Assets/deepseek.png" Width="16" Height="16" Stretch="Uniform" ToolTip.Tip="DeepSeek" />
+          <Image Source="avares://gpd-control-center/Assets/opencode.png" Width="13" Height="16" Stretch="Uniform" ToolTip.Tip="OpenCode" />
+        </StackPanel>
         <TextBlock Grid.Column="1" Text="GPD Win Max 2 · MIT" Classes="muted" />
       </Grid>
     </Border>
