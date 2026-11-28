@@ -9,6 +9,7 @@ public sealed class ControllerPipeline : IDisposable
     private readonly StateHub _hub;
     private readonly ConfigStore _config;
     private readonly ControllerConfig _cfg;
+    private readonly WinControlsConfig _winControls;
     private readonly CancellationToken _ct;
     private readonly GyroState _gyro;
     private Quaternion _orientation = Quaternion.Identity;
@@ -27,6 +28,19 @@ public sealed class ControllerPipeline : IDisposable
     private readonly List<Native.PollFd> _fds = new();
     private int _sequence;
     private long _lastReportTicks;
+    private PadButtons _lastPadButtons;
+    private bool _lastL4Pressed;
+    private bool _lastR4Pressed;
+    private bool _padInputPublished;
+    private long _backLLastEventTicks;
+    private long _backRLastEventTicks;
+    private bool _backLKeyDown;
+    private bool _backRKeyDown;
+
+    // The EC macro engine pulses F20/F21 down/up while a rear button is held.
+    // Latch the trigger for a short window so the synthesized gamepad button
+    // stays pressed instead of flickering at the macro pulse rate.
+    private static readonly long BackButtonHoldTicks = Stopwatch.Frequency * 120 / 1000;
 
     public bool HasTouchpad => _touch is not null;
     public bool HasImu => _imu is not null;
@@ -36,6 +50,7 @@ public sealed class ControllerPipeline : IDisposable
         _hub = hub;
         _config = config;
         _cfg = cfg;
+        _winControls = config.Snapshot().WinControls ?? new WinControlsConfig();
         _ct = ct;
         _gyro = gyro;
     }
@@ -136,12 +151,15 @@ public sealed class ControllerPipeline : IDisposable
             _touch?.ReadEvents(ProcessTouchpad);
             _uhid?.ReadEvents(ProcessOutputReport);
             if (_imu is not null) ProcessImu();
+            UpdateBackButtonLatch();
+            var effective = EffectiveState();
+            PublishPadInput(effective);
 
             var now = Stopwatch.GetTimestamp();
             if (now - _lastReportTicks >= reportIntervalTicks)
             {
                 _lastReportTicks = now;
-                _uhid?.SendInput(Ds4.BuildReport(_state, _sequence++));
+                _uhid?.SendInput(Ds4.BuildReport(effective, _sequence++));
             }
         }
     }
@@ -184,11 +202,14 @@ public sealed class ControllerPipeline : IDisposable
             Native.poll(poll, (nuint)poll.Length, 4);
             _gamepad.ReadEvents(ProcessGamepad);
             _back?.ReadEvents(ProcessBackButton);
+            UpdateBackButtonLatch();
+            var effective = EffectiveState();
+            PublishPadInput(effective);
             var now = Stopwatch.GetTimestamp();
             if (now - lastUpdate >= interval)
             {
                 lastUpdate = now;
-                output.Update(_state);
+                output.Update(effective);
             }
         }
     }
@@ -257,12 +278,15 @@ public sealed class ControllerPipeline : IDisposable
             _back?.ReadEvents(ProcessBackButton);
             _uhid?.ReadEvents(ProcessSwitchOutput);
             if (_imu is not null) ProcessImu();
+            UpdateBackButtonLatch();
+            var effective = EffectiveState();
+            PublishPadInput(effective);
 
             var now = Stopwatch.GetTimestamp();
             if (now - _lastReportTicks >= interval)
             {
                 _lastReportTicks = now;
-                _uhid?.SendInput(SwitchPro.BuildFullReport(_state, (byte)_sequence++, _imu is not null));
+                _uhid?.SendInput(SwitchPro.BuildFullReport(effective, (byte)_sequence++, _imu is not null));
             }
         }
     }
@@ -319,10 +343,103 @@ public sealed class ControllerPipeline : IDisposable
         }
     }
 
+    /// <summary>
+    /// The EC emits repeated down/up events for a held rear button. Keep the
+    /// logical button down while events keep arriving, then release after a
+    /// short quiet period.
+    /// </summary>
+    private void UpdateBackButtonLatch()
+    {
+        var now = Stopwatch.GetTimestamp();
+        _state.ExtraL1 = _backLKeyDown ||
+            (_backLLastEventTicks != 0 && now - _backLLastEventTicks < BackButtonHoldTicks);
+        _state.ExtraR1 = _backRKeyDown ||
+            (_backRLastEventTicks != 0 && now - _backRLastEventTicks < BackButtonHoldTicks);
+    }
+
+    /// <summary>
+    /// Apply the configured L4/R4 gamepad targets on top of the physical pad
+    /// state. The EC only supplies stable trigger keys; holding and releasing
+    /// the synthesized button is handled here, so it never flickers.
+    /// </summary>
+    private ControllerState EffectiveState()
+    {
+        var state = _state.Clone();
+        ApplyBackTarget(state, _state.ExtraL1, _winControls.L4Target);
+        ApplyBackTarget(state, _state.ExtraR1, _winControls.R4Target);
+        return state;
+    }
+
+    private static void ApplyBackTarget(ControllerState s, bool pressed, BackButtonTarget target)
+    {
+        if (!pressed) return;
+        switch (target)
+        {
+            case BackButtonTarget.A: s.A = true; break;
+            case BackButtonTarget.B: s.B = true; break;
+            case BackButtonTarget.X: s.X = true; break;
+            case BackButtonTarget.Y: s.Y = true; break;
+            case BackButtonTarget.Lb: s.Lb = true; break;
+            case BackButtonTarget.Rb: s.Rb = true; break;
+            case BackButtonTarget.Lt: s.Lt = 1f; break;
+            case BackButtonTarget.Rt: s.Rt = 1f; break;
+            case BackButtonTarget.Ls: s.Ls = true; break;
+            case BackButtonTarget.Rs: s.Rs = true; break;
+            case BackButtonTarget.Select: s.Select = true; break;
+            case BackButtonTarget.Start: s.Start = true; break;
+            case BackButtonTarget.Guide: s.Mode = true; break;
+            case BackButtonTarget.DpadUp: s.HatY = -1f; break;
+            case BackButtonTarget.DpadDown: s.HatY = 1f; break;
+            case BackButtonTarget.DpadLeft: s.HatX = -1f; break;
+            case BackButtonTarget.DpadRight: s.HatX = 1f; break;
+        }
+    }
+
+    /// <summary>
+    /// Publish the virtual pad's button state for the WinControls diagram.
+    /// </summary>
+    private void PublishPadInput(ControllerState state)
+    {
+        var buttons = PadButtons.None;
+        if (state.A) buttons |= PadButtons.A;
+        if (state.B) buttons |= PadButtons.B;
+        if (state.X) buttons |= PadButtons.X;
+        if (state.Y) buttons |= PadButtons.Y;
+        if (state.Lb) buttons |= PadButtons.Lb;
+        if (state.Rb) buttons |= PadButtons.Rb;
+        if (state.Lt > 0.5f) buttons |= PadButtons.Lt;
+        if (state.Rt > 0.5f) buttons |= PadButtons.Rt;
+        if (state.Ls) buttons |= PadButtons.Ls;
+        if (state.Rs) buttons |= PadButtons.Rs;
+        if (state.Select) buttons |= PadButtons.Select;
+        if (state.Start) buttons |= PadButtons.Start;
+        if (state.Mode) buttons |= PadButtons.Guide;
+        if (state.HatY < -0.5f) buttons |= PadButtons.DpadUp;
+        if (state.HatY > 0.5f) buttons |= PadButtons.DpadDown;
+        if (state.HatX < -0.5f) buttons |= PadButtons.DpadLeft;
+        if (state.HatX > 0.5f) buttons |= PadButtons.DpadRight;
+
+        if (_padInputPublished && buttons == _lastPadButtons &&
+            state.ExtraL1 == _lastL4Pressed && state.ExtraR1 == _lastR4Pressed)
+            return;
+        _padInputPublished = true;
+        _lastPadButtons = buttons;
+        _lastL4Pressed = state.ExtraL1;
+        _lastR4Pressed = state.ExtraR1;
+        _hub.SetPadInput(new PadInputState
+        {
+            TimestampMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+            Buttons = buttons,
+            L4Pressed = state.ExtraL1,
+            R4Pressed = state.ExtraR1
+        });
+    }
+
     private void ProcessBackButton(Native.InputEvent e)
     {
         if (e.Type != 1) return;
-        var pressed = e.Value != 0;
+        // Both press and release refresh the latch; the EC pulses rapidly.
+        var now = Stopwatch.GetTimestamp();
         switch (e.Code)
         {
             case 99: // KEY_SYSRQ
@@ -330,13 +447,15 @@ public sealed class ControllerPipeline : IDisposable
             case 184: // KEY_F14
             case 190: // KEY_F20
             case 38: // KEY_L
-                _state.ExtraL1 = pressed;
+                _backLLastEventTicks = now;
+                _backLKeyDown = e.Value != 0;
                 break;
             case 119: // KEY_PAUSE
             case 185: // KEY_F15
             case 191: // KEY_F21
             case 39: // KEY_R
-                _state.ExtraR1 = pressed;
+                _backRLastEventTicks = now;
+                _backRKeyDown = e.Value != 0;
                 break;
         }
     }
@@ -628,6 +747,16 @@ public sealed class ControllerPipeline : IDisposable
 
     public void Dispose()
     {
+        if (_padInputPublished)
+        {
+            _padInputPublished = false;
+            _lastPadButtons = PadButtons.None;
+            _lastL4Pressed = false;
+            _lastR4Pressed = false;
+            _backLKeyDown = false;
+            _backRKeyDown = false;
+            _hub.SetPadInput(new PadInputState());
+        }
         try { _uhid?.Dispose(); } catch { }
         try { _imu?.Dispose(); } catch { }
         try { _touch?.Dispose(); } catch { }

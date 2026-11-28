@@ -22,12 +22,16 @@ public sealed class DaemonClient : IDisposable
     private volatile bool _gyroWanted;
     private bool _gyroSent;
     private readonly SemaphoreSlim _gyroLock = new(1, 1);
+    private volatile bool _inputWanted;
+    private bool _inputSent;
+    private readonly SemaphoreSlim _inputLock = new(1, 1);
 
     public event Action<Snapshot>? SnapshotReceived;
     public event Action<Metrics>? MetricsReceived;
     public event Action<string>? ConnectionChanged;
     public event Action<ToastDto>? ToastReceived;
     public event Action<GyroPreview>? GyroReceived;
+    public event Action<PadInputState>? PadInputReceived;
 
     public Snapshot? Snapshot { get; private set; }
     public bool IsConnected => _connected;
@@ -73,6 +77,7 @@ public sealed class DaemonClient : IDisposable
         _reader = reader;
         _writer = writer;
         _gyroSent = false;
+        _inputSent = false;
         _connected = true;
         ConnectionChanged?.Invoke("已连接");
         _ = Task.Run(() => ReadLoopAsync(reader, ct), ct);
@@ -95,6 +100,10 @@ public sealed class DaemonClient : IDisposable
         if (_gyroWanted)
         {
             try { await SubscribeGyroAsync(true, ct); } catch { }
+        }
+        if (_inputWanted)
+        {
+            try { await SubscribePadInputAsync(true, ct); } catch { }
         }
     }
 
@@ -150,6 +159,10 @@ public sealed class DaemonClient : IDisposable
                         var gyro = paramsEl.Deserialize(AppJsonContext.Default.GyroPreview);
                         if (gyro is not null) GyroReceived?.Invoke(gyro);
                         break;
+                    case Methods.Input:
+                        var padInput = paramsEl.Deserialize(AppJsonContext.Default.PadInputState);
+                        if (padInput is not null) PadInputReceived?.Invoke(padInput);
+                        break;
                 }
             }
         }
@@ -162,6 +175,7 @@ public sealed class DaemonClient : IDisposable
         {
             _connected = false;
             _gyroSent = false;
+            _inputSent = false;
             ConnectionChanged?.Invoke($"已断开: {_lastError}");
             foreach (var kv in _pending)
                 kv.Value.TrySetException(new InvalidOperationException("Daemon disconnected"));
@@ -235,6 +249,25 @@ public sealed class DaemonClient : IDisposable
     public Task<ControllerStatus?> RestartControllerAsync(CancellationToken ct = default)
         => RequestAsync(Methods.RestartController, null, AppJsonContext.Default.ControllerStatus, ct);
 
+    public async Task<bool> SubscribePadInputAsync(bool enabled, CancellationToken ct = default)
+    {
+        // Remember the desired subscription across reconnects, like the gyro
+        // preview, so reopening the WinControls page restores live highlights.
+        _inputWanted = enabled;
+        await _inputLock.WaitAsync(ct);
+        try
+        {
+            if (!_connected) return false;
+            var target = _inputWanted;
+            if (_inputSent == target) return true;
+            var ok = await RequestWithParamsAsync(Methods.SubscribeInput, new SubscribeInputRequest { Enabled = target },
+                AppJsonContext.Default.SubscribeInputRequest, AppJsonContext.Default.Boolean, ct);
+            if (ok) _inputSent = target;
+            return ok;
+        }
+        finally { _inputLock.Release(); }
+    }
+
     public async Task<bool> SubscribeGyroAsync(bool enabled, CancellationToken ct = default)
     {
         // Remember the desired state across reconnects and serialize the actual
@@ -272,6 +305,7 @@ public sealed class DaemonClient : IDisposable
         _socket = null;
         _connected = false;
         _gyroSent = false;
+        _inputSent = false;
     }
 
     public void Dispose()

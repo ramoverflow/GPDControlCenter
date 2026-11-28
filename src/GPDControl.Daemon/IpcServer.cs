@@ -85,6 +85,7 @@ public sealed class IpcServer
         _ = Task.Run(AcceptLoopAsync, _ct);
         _ = Task.Run(PushLoopAsync, _ct);
         _ = Task.Run(PushGyroLoopAsync, _ct);
+        _ = Task.Run(PushInputLoopAsync, _ct);
     }
 
     private async Task AcceptLoopAsync()
@@ -244,6 +245,13 @@ public sealed class IpcServer
                 return ToElement(true, AppJsonContext.Default.Boolean);
             }
 
+            case Methods.SubscribeInput:
+            {
+                var sub = Deserialize<SubscribeInputRequest>(req, AppJsonContext.Default.SubscribeInputRequest);
+                client.Input = sub.Enabled;
+                return ToElement(true, AppJsonContext.Default.Boolean);
+            }
+
             default:
                 throw new InvalidOperationException($"Unknown method '{req.Method}'");
         }
@@ -291,6 +299,28 @@ public sealed class IpcServer
             catch (Exception ex)
             {
                 if (!_ct.IsCancellationRequested) Logger.Debug($"IPC push failed: {ex.Message}");
+            }
+        }
+    }
+
+    private async Task PushInputLoopAsync()
+    {
+        while (!_ct.IsCancellationRequested)
+        {
+            try
+            {
+                await Task.Delay(33, _ct);
+                Client[] clients;
+                lock (_clientsGate) clients = _clients.Where(c => c.Input && c.Connected).ToArray();
+                if (clients.Length == 0) continue;
+                var element = ToElement(_hub.PadInput, AppJsonContext.Default.PadInputState);
+                foreach (var c in clients)
+                    await c.WriteNotificationAsync(Methods.Input, element);
+            }
+            catch (OperationCanceledException) { break; }
+            catch (Exception ex)
+            {
+                if (!_ct.IsCancellationRequested) Logger.Debug($"Input push failed: {ex.Message}");
             }
         }
     }

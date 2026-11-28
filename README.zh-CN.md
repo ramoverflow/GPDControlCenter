@@ -22,8 +22,11 @@ GPD Control Center 使用原生 .NET 11 实现，替代厂商工具链：
   游戏只会看到一个控制器。
 - **体感预览 / 轴映射** — 由真实 IMU 驱动的 3D 长方体预览和 X/Y/Z 轴；
   每个体感轴可选择来源 X/Y/Z 并单独翻转，同时作用于 PS4 报告和预览。
-- **WinControls** — 鼠标模式、扳机映射、L4/R4、震动、死区；首次写入前
-  会备份原始 EC 配置。
+- **WinControls** — 鼠标模式、扳机映射、震动、死区。L4/R4 可映射为任意
+  Xbox 360 按键（A/B/X/Y、LB/RB、LT/RT、L3/R3、Back/Start/Guide、
+  方向键）。守护进程从 EC 背键触发信号合成目标按键，按住时保持稳定；
+  界面提供实时 Xbox 360 示意图，按下背键时会高亮对应映射的按键。
+  首次写入前会备份原始 EC 配置。
 - **监控** — CPU/GPU 温度、占用率、频率、封装功耗、风扇转速、电池和显存。
 - **屏幕亮度** — 直接控制 `amdgpu_bl1`。
 - **音量** — 桌面界面通过 PipeWire/WirePlumber 的 `wpctl` 调节。
@@ -43,7 +46,7 @@ SteamOS 叠加层、Decky TDP 集成、手柄 QAM 组合键、其他掌机品牌
 | WinControls | 设置 |
 | :---: | :---: |
 | ![WinControls](docs/screenshots/wincontrols.png) | ![设置](docs/screenshots/settings.png) |
-| EC 配置的鼠标、扳机、L4/R4 与死区 | 亮度、音量、诊断与日志 |
+| EC 背键映射与实时 Xbox 360 示意图 | 亮度、音量、诊断与日志 |
 
 ## 支持设备
 

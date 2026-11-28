@@ -1,5 +1,5 @@
 {
-  "schema": 1,
+  "schema": 2,
   "tdp": { "mode": "Balanced", "tdpWatts": 15, "boost": true, "tempTargetC": 90, "enforceLimits": true, "unlocked": false },
   "fan": { "mode": "Auto", "sensor": "Edge", "curve": [
     { "tempC": 40, "percent": 45 }, { "tempC": 45, "percent": 45 },
@@ -9,6 +9,6 @@
     { "tempC": 90, "percent": 100 }
   ] },
   "controller": { "mode": "Ps4", "gyroEnabled": true, "imuHz": 400, "touchpad": "Desktop", "paddles": "SteamInput", "nintendoAb": false, "vibration": "Medium", "stickDeadzonePercent": 4, "gyroAxes": { "xSource": 0, "ySource": 1, "zSource": 2, "xInvert": false, "yInvert": true, "zInvert": false } },
-  "winControls": { "mouseMode": "Unchanged", "triggers": "Unchanged", "l4R4": "Hhd", "vibration": "Medium", "customDeadzones": false, "leftCenter": 0, "leftBoundary": 0, "rightCenter": 0, "rightBoundary": 0, "rgbMode": "Off", "rgbHue": 30, "rgbBrightness": 80 },
+  "winControls": { "mouseMode": "Unchanged", "triggers": "Unchanged", "l4R4": "Unchanged", "l4Target": "Independent", "r4Target": "Independent", "vibration": "Medium", "customDeadzones": false, "leftCenter": 0, "leftBoundary": 0, "rightCenter": 0, "rightBoundary": 0, "rgbMode": "Off", "rgbHue": 30, "rgbBrightness": 80 },
   "brightnessPercent": -1
 }

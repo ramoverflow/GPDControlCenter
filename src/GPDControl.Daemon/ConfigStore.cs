@@ -123,7 +123,7 @@ public sealed class ConfigStore
 
     public static void Validate(AppConfig c)
     {
-        c.Schema = 1;
+        var schema = c.Schema;
 
         c.Tdp ??= new TdpConfig();
         var max = c.Tdp.Unlocked ? 32 : 28;
@@ -168,6 +168,24 @@ public sealed class ConfigStore
         c.Controller.GyroAxes.ZSource = Math.Clamp(c.Controller.GyroAxes.ZSource, 0, 2);
 
         c.WinControls ??= new WinControlsConfig();
+        if (schema < 2)
+        {
+            // Schema 1 stored one HHD-style preset for both rear buttons.
+            // Split it into the new per-button Xbox 360 targets.
+            var legacy = c.WinControls.L4R4 switch
+            {
+                L4R4Mode.Hhd => BackButtonTarget.Independent,
+                L4R4Mode.Default => BackButtonTarget.SystemKeys,
+                _ => BackButtonTarget.Unchanged
+            };
+            c.WinControls.L4Target = legacy;
+            c.WinControls.R4Target = legacy;
+            c.WinControls.L4R4 = L4R4Mode.Unchanged;
+        }
+        if ((int)c.WinControls.L4Target is < 0 or > (int)BackButtonTarget.DpadRight)
+            c.WinControls.L4Target = BackButtonTarget.Unchanged;
+        if ((int)c.WinControls.R4Target is < 0 or > (int)BackButtonTarget.DpadRight)
+            c.WinControls.R4Target = BackButtonTarget.Unchanged;
         c.WinControls.LeftCenter = Math.Clamp(c.WinControls.LeftCenter, -10, 10);
         c.WinControls.LeftBoundary = Math.Clamp(c.WinControls.LeftBoundary, -10, 10);
         c.WinControls.RightCenter = Math.Clamp(c.WinControls.RightCenter, -10, 10);
@@ -176,5 +194,6 @@ public sealed class ConfigStore
         c.WinControls.RgbBrightness = Math.Clamp(c.WinControls.RgbBrightness, 0, 100);
 
         c.BrightnessPercent = c.BrightnessPercent < 0 ? -1 : Math.Clamp(c.BrightnessPercent, 0, 100);
+        c.Schema = 2;
     }
 }

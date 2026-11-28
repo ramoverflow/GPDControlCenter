@@ -15,6 +15,7 @@ public sealed class StateHub
     private FanState _fan = new();
     private WinControlsState _winControls = new();
     private BrightnessState _brightness = new();
+    private PadInputState _padInput = new();
 
     public StateHub(ConfigStore config)
     {
@@ -30,6 +31,7 @@ public sealed class StateHub
     public void SetFan(FanState s) { lock (_gate) _fan = s; }
     public void SetWinControls(WinControlsState s) { lock (_gate) _winControls = s; }
     public void SetBrightness(BrightnessState s) { lock (_gate) _brightness = s; }
+    public void SetPadInput(PadInputState s) { lock (_gate) _padInput = s; }
 
     public Metrics Metrics { get { lock (_gate) return _metrics; } }
     public ControllerStatus Controller { get { lock (_gate) return _controller; } }
@@ -37,6 +39,7 @@ public sealed class StateHub
     public FanState Fan { get { lock (_gate) return _fan; } }
     public WinControlsState WinControls { get { lock (_gate) return _winControls; } }
     public BrightnessState Brightness { get { lock (_gate) return _brightness; } }
+    public PadInputState PadInput { get { lock (_gate) return _padInput; } }
 
     public Snapshot GetSnapshot()
     {

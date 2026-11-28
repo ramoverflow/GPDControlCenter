@@ -86,7 +86,8 @@ Supported:
   the SDL sensor API.
 - TDP via ALIB/acpi_call.
 - gpdfan fan curves (Auto / Manual / Full).
-- WinControls v1 (mouse mode, triggers, L4/R4, vibration, deadzones).
+- WinControls v1 (mouse mode, triggers, L4/R4 gamepad mapping, vibration,
+  deadzones).
 - CPU/GPU/fan/battery monitoring.
 - Screen brightness.
 - PipeWire volume via `wpctl` from the UI.
@@ -276,6 +277,14 @@ cleans the IIO trigger. If a process is SIGKILLed, the next start cleans the sta
    restores `pwm1_enable=2`. Manual curves are not allowed to run after exit.
 7. WinControls writes EC config and restarts the controller. Always keep the raw
    backup in `/var/lib/gpd-control-center/wincontrols-backup.bin` before writing.
+   L4/R4 use the EC macro slots (`extra_l1`/`extra_r1` = first slot; the fourth
+   slot's delay is the macro start time). The EC macro engine emits repeated
+   down/up pulses while a rear button is held, including for vendor gamepad
+   actions, so do not write 0xFF gamepad codes for a held button. Write F20/F21
+   into slot 1 for `Independent` and every gamepad target, clear slots 2–4, and
+   let `ControllerPipeline` latch the trigger for 120 ms and synthesize
+   `L4Target`/`R4Target` on the virtual pad. `SystemKeys` writes SysRq/Pause;
+   `Unchanged` leaves that side untouched.
 8. Screen brightness: use the `brightness` value for UI percentage, not
    `actual_brightness` (the driver applies a non-linear curve).
 9. `/tmp` must be `1777`. Do not chmod `/usr`; `/usr/bin` and `/usr/lib` are
@@ -417,7 +426,9 @@ Manual checks:
       the built-in `045e:028e` pad is hidden from SDL.
 - [ ] Switching to Disabled or stopping the daemon restores the physical pad
       (`ID_INPUT_JOYSTICK=1`) and `sdl3_list` shows it again.
-- [ ] Back buttons L4/R4 still generate F20/F21 on the vendor interface.
+- [ ] L4/R4 set to Independent still generate F20/F21 on the vendor interface.
+- [ ] L4/R4 mapped to A/B produce the virtual A/B buttons and highlight the
+      matching button in the WinControls Xbox 360 diagram.
 - [ ] Touchpad remains usable in Desktop mode.
 - [ ] TDP 15/28 W applies; no repeated reapply in journal.
 - [ ] Fan Auto → Manual → Full → Auto; stop daemon restores auto.

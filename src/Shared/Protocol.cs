@@ -29,6 +29,7 @@ public static class Methods
     public const string ResetWinControls = "resetWinControls";
     public const string Subscribe = "subscribe";
     public const string SubscribeGyro = "subscribeGyro";
+    public const string SubscribeInput = "subscribeInput";
     public const string Gyro = "gyro";
     public const string Metrics = "metrics";
     public const string State = "state";
@@ -255,9 +256,61 @@ public enum TriggerMode
 
 public enum L4R4Mode
 {
+    // Legacy preset, kept only so configs written before schema 2 can migrate.
     Unchanged,
     Hhd,
     Default
+}
+
+/// <summary>
+/// What a rear L4/R4 button should emit. The GPD EC understands both keyboard
+/// HID usages and vendor Xbox 360 button actions (0xFF01-0xFF15).
+/// </summary>
+public enum BackButtonTarget
+{
+    Unchanged = 0,
+    Independent = 1,
+    SystemKeys = 2,
+    A = 3,
+    B = 4,
+    X = 5,
+    Y = 6,
+    Lb = 7,
+    Rb = 8,
+    Lt = 9,
+    Rt = 10,
+    Ls = 11,
+    Rs = 12,
+    Select = 13,
+    Start = 14,
+    Guide = 15,
+    DpadUp = 16,
+    DpadDown = 17,
+    DpadLeft = 18,
+    DpadRight = 19
+}
+
+[Flags]
+public enum PadButtons
+{
+    None = 0,
+    A = 1 << 0,
+    B = 1 << 1,
+    X = 1 << 2,
+    Y = 1 << 3,
+    Lb = 1 << 4,
+    Rb = 1 << 5,
+    Lt = 1 << 6,
+    Rt = 1 << 7,
+    Ls = 1 << 8,
+    Rs = 1 << 9,
+    Select = 1 << 10,
+    Start = 1 << 11,
+    Guide = 1 << 12,
+    DpadUp = 1 << 13,
+    DpadDown = 1 << 14,
+    DpadLeft = 1 << 15,
+    DpadRight = 1 << 16
 }
 
 public enum RgbMode
@@ -273,7 +326,10 @@ public sealed class WinControlsConfig
 {
     public MouseMode MouseMode { get; set; } = MouseMode.Unchanged;
     public TriggerMode Triggers { get; set; } = TriggerMode.Unchanged;
-    public L4R4Mode L4R4 { get; set; } = L4R4Mode.Hhd;
+    // Legacy field; migration in ConfigStore maps it into L4Target/R4Target.
+    public L4R4Mode L4R4 { get; set; } = L4R4Mode.Unchanged;
+    public BackButtonTarget L4Target { get; set; } = BackButtonTarget.Independent;
+    public BackButtonTarget R4Target { get; set; } = BackButtonTarget.Independent;
     public VibrationMode Vibration { get; set; } = VibrationMode.Medium;
     public bool CustomDeadzones { get; set; }
     public int LeftCenter { get; set; }
@@ -287,7 +343,7 @@ public sealed class WinControlsConfig
 
 public sealed class AppConfig
 {
-    public int Schema { get; set; } = 1;
+    public int Schema { get; set; } = 2;
     public TdpConfig Tdp { get; set; } = new();
     public FanConfig Fan { get; set; } = new();
     public ControllerConfig Controller { get; set; } = new();
@@ -423,6 +479,22 @@ public sealed class SubscribeGyroRequest
     public bool Enabled { get; set; } = true;
 }
 
+public sealed class SubscribeInputRequest
+{
+    public bool Enabled { get; set; } = true;
+}
+
+/// <summary>
+/// Live output buttons of the emulated pad, used by the WinControls diagram.
+/// </summary>
+public sealed class PadInputState
+{
+    public long TimestampMs { get; set; }
+    public PadButtons Buttons { get; set; }
+    public bool L4Pressed { get; set; }
+    public bool R4Pressed { get; set; }
+}
+
 public sealed class GyroPreview
 {
     public long TimestampMs { get; set; }
@@ -488,6 +560,8 @@ public sealed class ToastDto
 [JsonSerializable(typeof(BrightnessRequest))]
 [JsonSerializable(typeof(SubscribeRequest))]
 [JsonSerializable(typeof(SubscribeGyroRequest))]
+[JsonSerializable(typeof(SubscribeInputRequest))]
+[JsonSerializable(typeof(PadInputState))]
 [JsonSerializable(typeof(GyroPreview))]
 [JsonSerializable(typeof(InputEventDto))]
 [JsonSerializable(typeof(ToastDto))]

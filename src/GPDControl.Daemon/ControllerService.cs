@@ -34,6 +34,9 @@ public sealed class ControllerService
             if (cfg.Mode == ControllerMode.Disabled)
             {
                 Gyro.Set(null);
+                var pad = _hub.PadInput;
+                if (pad.Buttons != PadButtons.None || pad.L4Pressed || pad.R4Pressed)
+                    _hub.SetPadInput(new PadInputState());
                 SetStatus(new ControllerStatus { State = "disabled", Mode = cfg.Mode });
                 _ct.WaitHandle.WaitOne(500);
                 continue;

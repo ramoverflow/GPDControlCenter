@@ -41,6 +41,12 @@ public sealed class ControllerState
     public float AccelZ;
     public long ImuTimestampNs;
 
+    /// <summary>
+    /// Shallow copy of the current state. Used to apply rear-button targets
+    /// without disturbing the physical button state.
+    /// </summary>
+    public ControllerState Clone() => (ControllerState)MemberwiseClone();
+
     public void Reset()
     {
         LsX = LsY = RsX = RsY = 0;

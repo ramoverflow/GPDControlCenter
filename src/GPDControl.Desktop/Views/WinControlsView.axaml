@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:GPDControl.Desktop.ViewModels"
+             xmlns:controls="using:GPDControl.Desktop.Controls"
              x:Class="GPDControl.Desktop.Views.WinControlsView"
              x:DataType="vm:WinControlsViewModel"
              x:CompileBindings="True">
@@ -8,7 +9,7 @@
     <StackPanel Spacing="16">
       <StackPanel Spacing="4">
         <TextBlock Text="WinControls" Classes="h1" />
-        <TextBlock Text="GPD 硬件配置：鼠标模式、背键、震动、死区和 RGB" Classes="muted" />
+        <TextBlock Text="GPD 硬件配置：L4/R4 映射、鼠标模式、震动、死区和 RGB" Classes="muted" />
       </StackPanel>
 
       <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
@@ -42,14 +43,36 @@
             </StackPanel>
 
             <StackPanel Spacing="6">
-              <TextBlock Text="L4 / R4 硬件映射" Classes="muted" />
-              <ComboBox ItemsSource="{Binding L4R4Modes}" SelectedItem="{Binding SelectedL4R4}" HorizontalAlignment="Stretch">
-                <ComboBox.ItemTemplate>
-                  <DataTemplate x:DataType="vm:L4R4Option">
-                    <TextBlock Text="{Binding Label}" />
-                  </DataTemplate>
-                </ComboBox.ItemTemplate>
-              </ComboBox>
+              <TextBlock Text="L4 / R4 背键映射" Classes="muted" />
+              <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                <StackPanel Spacing="4">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Ellipse Width="8" Height="8" Fill="{StaticResource Accent2}" VerticalAlignment="Center" />
+                    <TextBlock Text="L4" FontWeight="SemiBold" />
+                  </StackPanel>
+                  <ComboBox ItemsSource="{Binding L4Targets}" SelectedItem="{Binding SelectedL4Target}" HorizontalAlignment="Stretch">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate x:DataType="vm:BackButtonTargetOption">
+                        <TextBlock Text="{Binding Label}" />
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="4">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Ellipse Width="8" Height="8" Fill="{StaticResource Warn}" VerticalAlignment="Center" />
+                    <TextBlock Text="R4" FontWeight="SemiBold" />
+                  </StackPanel>
+                  <ComboBox ItemsSource="{Binding R4Targets}" SelectedItem="{Binding SelectedR4Target}" HorizontalAlignment="Stretch">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate x:DataType="vm:BackButtonTargetOption">
+                        <TextBlock Text="{Binding Label}" />
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                </StackPanel>
+              </Grid>
+              <TextBlock Text="支持映射为 A/B/X/Y、肩键、扳机、L3/R3、Back/Start/Guide 和方向键；映射由守护进程合成，按住背键时按键会保持按下。应用后控制器会重启约 1–2 秒。" Classes="muted" TextWrapping="Wrap" />
             </StackPanel>
 
             <StackPanel Spacing="6">
@@ -94,18 +117,54 @@
 
         <Border Grid.Column="1" Classes="card">
           <StackPanel Spacing="12">
-            <TextBlock Text="状态" Classes="h2" />
-            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" RowSpacing="10">
-              <TextBlock Text="状态" Classes="muted" />
-              <TextBlock Grid.Column="1" Text="{Binding StatusText}" />
-              <TextBlock Grid.Row="1" Text="备份" Classes="muted" />
-              <TextBlock Grid.Row="1" Grid.Column="1" Text="可用" IsVisible="{Binding BackupAvailable}" />
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="Xbox 360 按键映射" Classes="h2" />
+              <Border Grid.Column="1" Background="{StaticResource Bg2}" CornerRadius="10" Padding="9,3" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <Ellipse Width="6" Height="6" Fill="{StaticResource Good}" IsVisible="{Binding PadInputLive}" VerticalAlignment="Center" />
+                  <Ellipse Width="6" Height="6" Fill="{StaticResource Bad}" IsVisible="{Binding PadInputIdle}" VerticalAlignment="Center" />
+                  <TextBlock Text="实时" IsVisible="{Binding PadInputLive}" FontSize="11" />
+                  <TextBlock Text="控制器未运行" IsVisible="{Binding PadInputIdle}" FontSize="11" Foreground="{StaticResource Fg1}" />
+                </StackPanel>
+              </Border>
+            </Grid>
+
+            <controls:XboxPadDiagram Height="270" HorizontalAlignment="Stretch"
+                                     L4Target="{Binding L4Target}" R4Target="{Binding R4Target}"
+                                     Pressed="{Binding PressedButtons}"
+                                     L4Down="{Binding L4Down}" R4Down="{Binding R4Down}" />
+
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+              <Border Background="{StaticResource Bg2}" CornerRadius="8" Padding="10,7">
+                <StackPanel Orientation="Horizontal" Spacing="7">
+                  <Ellipse Width="8" Height="8" Fill="{StaticResource Accent2}" VerticalAlignment="Center" />
+                  <TextBlock Text="{Binding L4Summary}" FontSize="12" />
+                </StackPanel>
+              </Border>
+              <Border Grid.Column="1" Background="{StaticResource Bg2}" CornerRadius="8" Padding="10,7">
+                <StackPanel Orientation="Horizontal" Spacing="7">
+                  <Ellipse Width="8" Height="8" Fill="{StaticResource Warn}" VerticalAlignment="Center" />
+                  <TextBlock Text="{Binding R4Summary}" FontSize="12" />
+                </StackPanel>
+              </Border>
+            </Grid>
+
+            <TextBlock Text="按下 L4/R4 后，对应映射的 Xbox 按键和背键标记会在图中高亮；图中也显示手柄的实时按键状态。" Classes="muted" TextWrapping="Wrap" />
+
+            <Border Height="1" Background="{StaticResource Bg3}" Margin="0,2" />
+
+            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" RowSpacing="6" ColumnSpacing="10">
+              <TextBlock Text="固件" Classes="muted" />
+              <TextBlock Grid.Column="1" Text="{Binding Firmware}" />
+              <TextBlock Grid.Row="1" Text="状态" Classes="muted" />
+              <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding StatusText}" />
+              <TextBlock Grid.Row="2" Text="备份" Classes="muted" />
+              <TextBlock Grid.Row="2" Grid.Column="1" Text="可用" IsVisible="{Binding BackupAvailable}" />
             </Grid>
             <TextBlock Text="{Binding LastError}" Classes="muted" TextWrapping="Wrap" />
 
-            <Border Height="1" Background="{StaticResource Bg3}" Margin="0,4" />
-
             <StackPanel Spacing="10" IsVisible="{Binding SupportsRgb}">
+              <Border Height="1" Background="{StaticResource Bg3}" Margin="0,2" />
               <TextBlock Text="RGB（仅部分固件）" Classes="h2" />
               <ComboBox ItemsSource="{Binding RgbModes}" SelectedItem="{Binding SelectedRgbMode}" HorizontalAlignment="Stretch">
                 <ComboBox.ItemTemplate>
@@ -123,7 +182,6 @@
                 <Slider Minimum="0" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding RgbBrightness}" />
               </StackPanel>
             </StackPanel>
-
           </StackPanel>
         </Border>
       </Grid>

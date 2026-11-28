@@ -1,3 +1,4 @@
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using GPDControl.Desktop.Services;
@@ -7,20 +8,21 @@ namespace GPDControl.Desktop.ViewModels;
 
 public sealed record MouseModeOption(MouseMode Value, string Label);
 public sealed record TriggerOption(TriggerMode Value, string Label);
-public sealed record L4R4Option(L4R4Mode Value, string Label);
+public sealed record BackButtonTargetOption(BackButtonTarget Value, string Label);
 public sealed record VibrationOption(VibrationMode Value, string Label);
 public sealed record RgbOption(RgbMode Value, string Label);
 
 public partial class WinControlsViewModel : PageViewModel
 {
     public override string Title => "WinControls";
-    public override string Subtitle => "GPD 硬件：背键、鼠标模式、震动、RGB";
+    public override string Subtitle => "GPD 硬件：背键映射、鼠标模式、震动、RGB";
 
     private bool _loaded;
 
     [ObservableProperty] private MouseModeOption? _selectedMouseMode;
     [ObservableProperty] private TriggerOption? _selectedTrigger;
-    [ObservableProperty] private L4R4Option? _selectedL4R4;
+    [ObservableProperty] private BackButtonTargetOption? _selectedL4Target;
+    [ObservableProperty] private BackButtonTargetOption? _selectedR4Target;
     [ObservableProperty] private VibrationOption? _selectedVibration;
     [ObservableProperty] private bool _customDeadzones;
     [ObservableProperty] private int _leftCenter;
@@ -39,6 +41,12 @@ public partial class WinControlsViewModel : PageViewModel
     [ObservableProperty] private bool _backupAvailable;
     [ObservableProperty] private string _lastError = "";
 
+    [ObservableProperty] private PadButtons _pressedButtons;
+    [ObservableProperty] private bool _l4Down;
+    [ObservableProperty] private bool _r4Down;
+    [ObservableProperty] private bool _padInputLive;
+    public bool PadInputIdle => !PadInputLive;
+
     public IReadOnlyList<MouseModeOption> MouseModes { get; } = new[]
     {
         new MouseModeOption(MouseMode.Unchanged, "不修改"),
@@ -53,12 +61,8 @@ public partial class WinControlsViewModel : PageViewModel
         new TriggerOption(TriggerMode.MouseClicks, "鼠标左右键"),
     };
 
-    public IReadOnlyList<L4R4Option> L4R4Modes { get; } = new[]
-    {
-        new L4R4Option(L4R4Mode.Hhd, "HHD（F20/F21）"),
-        new L4R4Option(L4R4Mode.Default, "默认（Pause/PrintScreen）"),
-        new L4R4Option(L4R4Mode.Unchanged, "不修改"),
-    };
+    public IReadOnlyList<BackButtonTargetOption> L4Targets { get; }
+    public IReadOnlyList<BackButtonTargetOption> R4Targets { get; }
 
     public IReadOnlyList<VibrationOption> Vibrations { get; } = new[]
     {
@@ -75,13 +79,86 @@ public partial class WinControlsViewModel : PageViewModel
         new RgbOption(RgbMode.Rainbow, "彩虹"),
     };
 
+    public BackButtonTarget L4Target => SelectedL4Target?.Value ?? BackButtonTarget.Independent;
+    public BackButtonTarget R4Target => SelectedR4Target?.Value ?? BackButtonTarget.Independent;
+    public string L4Summary => $"L4  →  {SelectedL4Target?.Label ?? "独立按键 F20"}";
+    public string R4Summary => $"R4  →  {SelectedR4Target?.Label ?? "独立按键 F21"}";
+
     public WinControlsViewModel(DaemonClient client) : base(client)
     {
+        L4Targets = BuildTargets(left: true);
+        R4Targets = BuildTargets(left: false);
         SelectedMouseMode = MouseModes[0];
         SelectedTrigger = Triggers[0];
-        SelectedL4R4 = L4R4Modes[0];
+        SelectedL4Target = L4Targets.First(x => x.Value == BackButtonTarget.Independent);
+        SelectedR4Target = R4Targets.First(x => x.Value == BackButtonTarget.Independent);
         SelectedVibration = Vibrations[1];
         SelectedRgbMode = RgbModes[0];
+        Client.PadInputReceived += OnPadInput;
+    }
+
+    private static IReadOnlyList<BackButtonTargetOption> BuildTargets(bool left) => new[]
+    {
+        new BackButtonTargetOption(BackButtonTarget.Unchanged, "不修改"),
+        new BackButtonTargetOption(BackButtonTarget.Independent, left ? "独立按键 F20" : "独立按键 F21"),
+        new BackButtonTargetOption(BackButtonTarget.A, "A"),
+        new BackButtonTargetOption(BackButtonTarget.B, "B"),
+        new BackButtonTargetOption(BackButtonTarget.X, "X"),
+        new BackButtonTargetOption(BackButtonTarget.Y, "Y"),
+        new BackButtonTargetOption(BackButtonTarget.Lb, "LB（左肩键）"),
+        new BackButtonTargetOption(BackButtonTarget.Rb, "RB（右肩键）"),
+        new BackButtonTargetOption(BackButtonTarget.Lt, "LT（左扳机）"),
+        new BackButtonTargetOption(BackButtonTarget.Rt, "RT（右扳机）"),
+        new BackButtonTargetOption(BackButtonTarget.Ls, "L3（左摇杆按下）"),
+        new BackButtonTargetOption(BackButtonTarget.Rs, "R3（右摇杆按下）"),
+        new BackButtonTargetOption(BackButtonTarget.Select, "Back"),
+        new BackButtonTargetOption(BackButtonTarget.Start, "Start"),
+        new BackButtonTargetOption(BackButtonTarget.Guide, "Guide（Xbox 键）"),
+        new BackButtonTargetOption(BackButtonTarget.DpadUp, "D-pad ↑"),
+        new BackButtonTargetOption(BackButtonTarget.DpadDown, "D-pad ↓"),
+        new BackButtonTargetOption(BackButtonTarget.DpadLeft, "D-pad ←"),
+        new BackButtonTargetOption(BackButtonTarget.DpadRight, "D-pad →"),
+        new BackButtonTargetOption(BackButtonTarget.SystemKeys, left ? "系统键 SysRq（兼容）" : "系统键 Pause（兼容）"),
+    };
+
+    partial void OnSelectedL4TargetChanged(BackButtonTargetOption? value)
+    {
+        OnPropertyChanged(nameof(L4Target));
+        OnPropertyChanged(nameof(L4Summary));
+    }
+
+    partial void OnSelectedR4TargetChanged(BackButtonTargetOption? value)
+    {
+        OnPropertyChanged(nameof(R4Target));
+        OnPropertyChanged(nameof(R4Summary));
+    }
+
+    partial void OnPadInputLiveChanged(bool value) => OnPropertyChanged(nameof(PadInputIdle));
+
+    private void OnPadInput(PadInputState state)
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            PressedButtons = state.Buttons;
+            L4Down = state.L4Pressed;
+            R4Down = state.R4Pressed;
+        });
+    }
+
+    public override async Task ActivateAsync()
+    {
+        PressedButtons = PadButtons.None;
+        L4Down = false;
+        R4Down = false;
+        try { await Client.SubscribePadInputAsync(true); } catch { }
+    }
+
+    public override async Task DeactivateAsync()
+    {
+        PressedButtons = PadButtons.None;
+        L4Down = false;
+        R4Down = false;
+        try { await Client.SubscribePadInputAsync(false); } catch { }
     }
 
     public override void ApplySnapshot(Snapshot s)
@@ -91,7 +168,8 @@ public partial class WinControlsViewModel : PageViewModel
             var c = s.Config.WinControls;
             SelectedMouseMode = MouseModes.FirstOrDefault(x => x.Value == c.MouseMode) ?? MouseModes[0];
             SelectedTrigger = Triggers.FirstOrDefault(x => x.Value == c.Triggers) ?? Triggers[0];
-            SelectedL4R4 = L4R4Modes.FirstOrDefault(x => x.Value == c.L4R4) ?? L4R4Modes[0];
+            SelectedL4Target = L4Targets.FirstOrDefault(x => x.Value == c.L4Target) ?? L4Targets[0];
+            SelectedR4Target = R4Targets.FirstOrDefault(x => x.Value == c.R4Target) ?? R4Targets[0];
             SelectedVibration = Vibrations.FirstOrDefault(x => x.Value == c.Vibration) ?? Vibrations[1];
             CustomDeadzones = c.CustomDeadzones;
             LeftCenter = c.LeftCenter;
@@ -108,6 +186,13 @@ public partial class WinControlsViewModel : PageViewModel
         OnPropertyChanged(nameof(RgbUnsupported));
         Firmware = s.WinControls.Firmware ?? "--";
         BackupAvailable = s.WinControls.BackupAvailable;
+        PadInputLive = s.Controller.State == "running";
+        if (!PadInputLive)
+        {
+            PressedButtons = PadButtons.None;
+            L4Down = false;
+            R4Down = false;
+        }
         StatusText = s.WinControls.Status switch
         {
             "ready" => "就绪",
@@ -129,7 +214,9 @@ public partial class WinControlsViewModel : PageViewModel
             {
                 MouseMode = SelectedMouseMode?.Value ?? MouseMode.Unchanged,
                 Triggers = SelectedTrigger?.Value ?? TriggerMode.Unchanged,
-                L4R4 = SelectedL4R4?.Value ?? L4R4Mode.Hhd,
+                L4Target = SelectedL4Target?.Value ?? BackButtonTarget.Independent,
+                R4Target = SelectedR4Target?.Value ?? BackButtonTarget.Independent,
+                L4R4 = L4R4Mode.Unchanged,
                 Vibration = SelectedVibration?.Value ?? VibrationMode.Medium,
                 CustomDeadzones = CustomDeadzones,
                 LeftCenter = LeftCenter,

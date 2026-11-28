@@ -90,30 +90,6 @@ public sealed class WinControlsService
         ["lb"] = "mouse_middle", ["rb"] = "mouse_fast", ["lt"] = "mouse_right", ["rt"] = "mouse_left",
     };
 
-    private static readonly Dictionary<string, string> BackHhd = new()
-    {
-        ["extra_l1"] = "f20", ["extra_l2"] = "none", ["extra_l3"] = "none", ["extra_l4"] = "none",
-        ["extra_r1"] = "f21", ["extra_r2"] = "none", ["extra_r3"] = "none", ["extra_r4"] = "none",
-    };
-
-    private static readonly Dictionary<string, string> BackDefault = new()
-    {
-        ["extra_l1"] = "sysrq", ["extra_l2"] = "none", ["extra_l3"] = "none", ["extra_l4"] = "none",
-        ["extra_r1"] = "pause", ["extra_r2"] = "none", ["extra_r3"] = "none", ["extra_r4"] = "none",
-    };
-
-    private static readonly Dictionary<string, int> DelayHhd = new()
-    {
-        ["extra_l1"] = 0, ["extra_l2"] = 0, ["extra_l3"] = 0, ["extra_l4"] = 25,
-        ["extra_r1"] = 0, ["extra_r2"] = 0, ["extra_r3"] = 0, ["extra_r4"] = 25,
-    };
-
-    private static readonly Dictionary<string, int> DelayDefault = new()
-    {
-        ["extra_l1"] = 0, ["extra_l2"] = 0, ["extra_l3"] = 0, ["extra_l4"] = 300,
-        ["extra_r1"] = 0, ["extra_r2"] = 0, ["extra_r3"] = 0, ["extra_r4"] = 300,
-    };
-
     private readonly StateHub _hub;
     private readonly ConfigStore _config;
     private readonly object _gate = new();
@@ -203,16 +179,9 @@ public sealed class WinControlsService
                 if (cfg.Triggers == TriggerMode.Gpd) ApplyButtons(next, TriggerGpd);
                 else if (cfg.Triggers == TriggerMode.MouseClicks) ApplyButtons(next, TriggerClicks);
 
-                if (cfg.L4R4 == L4R4Mode.Hhd)
-                {
-                    ApplyButtons(next, BackHhd);
-                    ApplyDelays(next, DelayHhd);
-                }
-                else if (cfg.L4R4 == L4R4Mode.Default)
-                {
-                    ApplyButtons(next, BackDefault);
-                    ApplyDelays(next, DelayDefault);
-                }
+                ApplyBackButton(next, left: true, cfg.L4Target);
+                ApplyBackButton(next, left: false, cfg.R4Target);
+                Logger.Info($"WinControls: back buttons L4={cfg.L4Target}, R4={cfg.R4Target}.");
 
                 next[66] = cfg.Vibration switch
                 {
@@ -336,15 +305,43 @@ public sealed class WinControlsService
         }
     }
 
-    private void ApplyDelays(byte[] cfg, Dictionary<string, int> delays)
+    /// <summary>
+    /// Writes one rear button. The EC exposes each rear button as a four-slot
+    /// macro chain; slot 1 carries the action and slot 4's delay is the macro
+    /// start time. Clear the unused slots so an old macro cannot fire too.
+    /// </summary>
+    private static void ApplyBackButton(byte[] cfg, bool left, BackButtonTarget target)
     {
-        foreach (var (name, delay) in delays)
+        if (target == BackButtonTarget.Unchanged) return;
+
+        var action = BackButtonAction(target, left);
+        if (action == 0) return;
+
+        var actionOffset = left ? ButtonOffsets["extra_l1"] : ButtonOffsets["extra_r1"];
+        var delayOffset = left ? DelayOffsets["extra_l1"] : DelayOffsets["extra_r1"];
+        for (var slot = 0; slot < 4; slot++)
         {
-            if (!DelayOffsets.TryGetValue(name, out var ofs)) continue;
-            cfg[ofs] = (byte)(delay & 0xFF);
-            cfg[ofs + 1] = (byte)(delay >> 8);
+            var value = slot == 0 ? action : (ushort)0;
+            var ofs = actionOffset + slot * 2;
+            cfg[ofs] = (byte)(value & 0xFF);
+            cfg[ofs + 1] = (byte)(value >> 8);
+
+            var delay = slot == 3 ? 25 : 0;
+            var delayOfs = delayOffset + slot * 2;
+            cfg[delayOfs] = (byte)(delay & 0xFF);
+            cfg[delayOfs + 1] = 0;
         }
     }
+
+    private static ushort BackButtonAction(BackButtonTarget target, bool left) => target switch
+    {
+        BackButtonTarget.Unchanged => 0,
+        BackButtonTarget.SystemKeys => ActionMap[left ? "sysrq" : "pause"],
+        // The EC macro engine pulses its output while the rear button is held.
+        // Gamepad actions are therefore synthesized by ControllerPipeline from
+        // the reliable F20/F21 trigger instead of being written to the EC.
+        _ => ActionMap[left ? "f20" : "f21"]
+    };
 
     private (string Fw, byte[] Cfg)? ReadFromDevice()
     {

@@ -24,8 +24,12 @@ cluster:
 - **Gyro preview / axis mapping** — live 3D cuboid with X/Y/Z axes, driven by
   the real IMU. Each gyro axis can select its source X/Y/Z and be inverted; this
   applies to both the PS4 report and the preview.
-- **WinControls** — mouse mode, trigger mapping, L4/R4, vibration, deadzones;
-  original configuration is backed up before the first write.
+- **WinControls** — mouse mode, trigger mapping, vibration, deadzones. L4/R4
+  can be mapped to any Xbox 360 button (A/B/X/Y, LB/RB, LT/RT, L3/R3,
+  Back/Start/Guide, D-pad). The daemon synthesizes the mapped button from the
+  EC rear-button trigger and keeps it held stably; the UI shows a live Xbox 360
+  diagram and highlights the mapped button when a rear button is pressed. The
+  original EC configuration is backed up before the first write.
 - **Monitoring** — CPU/GPU temperature, usage, clocks, package power, fan RPM,
   battery, VRAM.
 - **Screen brightness** — direct `amdgpu_bl1` control.
@@ -46,7 +50,7 @@ vendors and keyboard backlight control are intentionally out of scope.
 | WinControls | Settings |
 | :---: | :---: |
 | ![WinControls](docs/screenshots/wincontrols.png) | ![Settings](docs/screenshots/settings.png) |
-| EC-backed mouse, trigger, L4/R4 and deadzone configuration | Brightness, volume, diagnostics and logs |
+| EC-backed mouse, trigger, rear-button mapping and live Xbox 360 diagram | Brightness, volume, diagnostics and logs |
 
 ## Install
 
