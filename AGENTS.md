@@ -246,9 +246,12 @@ cleans the IIO trigger. If a process is SIGKILLed, the next start cleans the sta
 - DMI: `G1619-04`, BIOS 0.42, Fedora 45, kernel 7.3.x.
 - Physical gamepad: `045e:028e` “Microsoft X-Box 360 pad” (`event14`).
 - WinControls vendor HID: `2f24:0135`, firmware `X314K123`.
-- GPD vendor backbutton interface: `event4`, name `Mouse for Windows`.
-  **Do not grab event4.** It is a composite HID interface and grabbing it can
-  break mouse/keyboard use. Only the physical Xbox gamepad should be grabbed.
+- GPD vendor interfaces, both named `Mouse for Windows`: `event4` is the mouse
+  interface (`1-4:1.0`); `event5` is the keyboard interface (`1-4:1.1`).
+  **Never grab event4.** Grabbing the mouse interface breaks pointer use.
+  `event5` may be grabbed only by the controller pipeline while a virtual pad
+  is active and WinControls custom keyboard mappings are disabled, to suppress
+  internal rear-button triggers. The physical Xbox gamepad is normally grabbed.
 - Touchpad: `0911:5288` (`event5`/`event6` depending on enumeration).
 - IMU: IIO `bmi260` at `/sys/bus/iio/devices/iio:device0`; requires `gpdcc`
   hrtimer trigger at 400 Hz by default.
@@ -280,15 +283,20 @@ cleans the IIO trigger. If a process is SIGKILLed, the next start cleans the sta
    L4/R4 use the EC macro slots (`extra_l1`/`extra_r1` = first slot; the fourth
    slot's delay is the macro start time). The EC macro engine emits repeated
    down/up pulses while a rear button is held, including for vendor gamepad
-   actions, so do not write 0xFF gamepad codes for a held button. Write F20/F21
-   into slot 1 for `Independent` and every gamepad target, clear slots 2–4, and
+   actions, so do not write 0xFF gamepad codes for a held button. The EC also
+   treats F13-F24 as its own Fn hotkey layer: F14 opens Settings, F20/F21 toggle
+   microphone/touchpad, so do not use those as held gamepad triggers. Write
+   RightCtrl/RightShift into slot 1 for gamepad targets, clear slots 2–4, and
    let `ControllerPipeline` latch the trigger for 120 ms and synthesize
-   `L4Target`/`R4Target` on the virtual pad. `SystemKeys` writes SysRq/Pause;
-   `Unchanged` leaves that side untouched. The EC config persists across
-   operating systems, so `WinControlsService.ReconcileBackButtons` runs at
-   daemon startup, compares the rear-button slots with the saved config and
-   rewrites F20/F21 if Windows WinControls or another tool left a different
-   mapping. The diagnose path must not call the reconcile writer.
+   `L4Target`/`R4Target`. `Independent` keeps F20/F21 for external tools;
+   `SystemKeys` writes SysRq/Pause; `Unchanged` leaves that side untouched.
+   `ControllerPipeline.ShouldGrabBackButtons` grabs `event5` (never `event4`)
+   when there are gamepad targets and MouseMode/Triggers are Unchanged; the
+   disabled controller mode holds a suppression grab. The EC config persists
+   across operating systems, so `WinControlsService.ReconcileBackButtons` runs
+   at daemon startup, compares the rear-button slots with the saved config and
+   rewrites the expected triggers if Windows WinControls or another tool left a
+   different mapping. The diagnose path must not call the reconcile writer.
 8. Screen brightness: use the `brightness` value for UI percentage, not
    `actual_brightness` (the driver applies a non-linear curve).
 9. `/tmp` must be `1777`. Do not chmod `/usr`; `/usr/bin` and `/usr/lib` are
@@ -433,6 +441,9 @@ Manual checks:
 - [ ] L4/R4 set to Independent still generate F20/F21 on the vendor interface.
 - [ ] L4/R4 mapped to A/B produce the virtual A/B buttons and highlight the
       matching button in the WinControls Xbox 360 diagram.
+- [ ] Holding L4/R4 mapped to L3/R3 does not toggle the microphone, touchpad or
+      GNOME Settings; event5 is logged as grabbed and the triggers stay off the
+      desktop.
 - [ ] Touchpad remains usable in Desktop mode.
 - [ ] TDP 15/28 W applies; no repeated reapply in journal.
 - [ ] Fan Auto → Manual → Full → Auto; stop daemon restores auto.

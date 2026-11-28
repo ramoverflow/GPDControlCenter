@@ -77,12 +77,7 @@ public sealed class ControllerPipeline : IDisposable
         _gamepad = EvdevDevice.Open(gamepadPath, grab: true) ?? throw new InvalidOperationException("Could not open physical gamepad");
         Logger.Info($"Controller: physical gamepad {gamepadPath} ({_gamepad.Name})");
 
-        var backPath = FindBackButtons();
-        if (backPath is not null)
-        {
-            _back = EvdevDevice.Open(backPath, grab: false);
-            if (_back is not null) Logger.Info($"Controller: back buttons {backPath}");
-        }
+        OpenBackButtons();
 
         if (_cfg.Touchpad == TouchpadMode.DualSense)
         {
@@ -169,8 +164,7 @@ public sealed class ControllerPipeline : IDisposable
         var gamepadPath = FindGamepad();
         if (gamepadPath is null) throw new InvalidOperationException("Xbox 360 pad not found (device may be in Mouse mode)");
         _gamepad = EvdevDevice.Open(gamepadPath, grab: true) ?? throw new InvalidOperationException("Could not open physical gamepad");
-        var backPath = FindBackButtons();
-        if (backPath is not null) _back = EvdevDevice.Open(backPath, grab: false);
+        OpenBackButtons();
         using var output = UinputGamepad.Create(GamepadProfile.Xbox360) ?? throw new InvalidOperationException("Could not create uinput Xbox device");
         PhysicalPadHider.Hide();
         _state.NintendoAb = _cfg.NintendoAb;
@@ -221,12 +215,7 @@ public sealed class ControllerPipeline : IDisposable
         _gamepad = EvdevDevice.Open(gamepadPath, grab: true) ?? throw new InvalidOperationException("Could not open physical gamepad");
         Logger.Info($"Controller: physical gamepad {gamepadPath} ({_gamepad.Name})");
 
-        var backPath = FindBackButtons();
-        if (backPath is not null)
-        {
-            _back = EvdevDevice.Open(backPath, grab: false);
-            if (_back is not null) Logger.Info($"Controller: back buttons {backPath}");
-        }
+        OpenBackButtons();
 
         if (_cfg.GyroEnabled)
         {
@@ -446,6 +435,7 @@ public sealed class ControllerPipeline : IDisposable
             case 183: // KEY_F13
             case 184: // KEY_F14
             case 190: // KEY_F20
+            case 97: // KEY_RIGHTCTRL (internal trigger)
             case 38: // KEY_L
                 _backLLastEventTicks = now;
                 _backLKeyDown = e.Value != 0;
@@ -453,6 +443,7 @@ public sealed class ControllerPipeline : IDisposable
             case 119: // KEY_PAUSE
             case 185: // KEY_F15
             case 191: // KEY_F21
+            case 54: // KEY_RIGHTSHIFT (internal trigger)
             case 39: // KEY_R
                 _backRLastEventTicks = now;
                 _backRKeyDown = e.Value != 0;
@@ -687,13 +678,42 @@ public sealed class ControllerPipeline : IDisposable
         return null;
     }
 
-    private static string? FindBackButtons()
+    private void OpenBackButtons()
+    {
+        var path = FindBackButtons();
+        if (path is null) return;
+
+        var grab = ShouldGrabBackButtons(_winControls);
+        _back = EvdevDevice.Open(path, grab);
+        if (_back is null) return;
+        Logger.Info($"Controller: back buttons {path}{(grab ? " (grabbed)" : "")}");
+        if (grab && !_back.IsGrabbed)
+            Logger.Warn("Controller: could not grab back-button interface; trigger keys may leak.");
+    }
+
+    internal static bool ShouldGrabBackButtons(WinControlsConfig wc)
+    {
+        // RightCtrl/RightShift are internal trigger keys and must not reach
+        // the desktop. If WinControls custom keyboard mappings are enabled,
+        // keep event5 available to the system instead.
+        if (wc.MouseMode != MouseMode.Unchanged || wc.Triggers != TriggerMode.Unchanged)
+            return false;
+        return IsGamepadTarget(wc.L4Target) || IsGamepadTarget(wc.R4Target);
+    }
+
+    private static bool IsGamepadTarget(BackButtonTarget target) =>
+        target is not (BackButtonTarget.Unchanged or
+                       BackButtonTarget.Independent or
+                       BackButtonTarget.SystemKeys);
+
+    internal static string? FindBackButtons()
     {
         foreach (var d in Sysfs.InputDevices())
         {
             if (d.Vendor != 0x2F24 || d.Product != 0x0135) continue;
             if (Sysfs.InputHasKey(d.Event, 99) || Sysfs.InputHasKey(d.Event, 119) ||
-                Sysfs.InputHasKey(d.Event, 190) || Sysfs.InputHasKey(d.Event, 191))
+                Sysfs.InputHasKey(d.Event, 190) || Sysfs.InputHasKey(d.Event, 191) ||
+                Sysfs.InputHasKey(d.Event, 54) || Sysfs.InputHasKey(d.Event, 97))
                 return d.Event;
         }
         return null;

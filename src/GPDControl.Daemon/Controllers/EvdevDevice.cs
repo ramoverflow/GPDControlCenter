@@ -14,6 +14,7 @@ public sealed class EvdevDevice : IDisposable
     public ushort Vendor { get; private set; }
     public ushort Product { get; private set; }
     public int Fd => _fd;
+    public bool IsGrabbed => _grabbed;
 
     private EvdevDevice(string path) { Path = path; }
 

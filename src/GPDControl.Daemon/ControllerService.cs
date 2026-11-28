@@ -14,6 +14,7 @@ public sealed class ControllerService
     private readonly CancellationToken _ct;
     public GyroState Gyro { get; } = new();
     private CancellationTokenSource? _current;
+    private EvdevDevice? _disabledBackSuppressor;
     private ControllerStatus _status = new() { State = "starting" };
 
     public ControllerService(StateHub hub, ConfigStore config, CancellationToken ct)
@@ -37,10 +38,15 @@ public sealed class ControllerService
                 var pad = _hub.PadInput;
                 if (pad.Buttons != PadButtons.None || pad.L4Pressed || pad.R4Pressed)
                     _hub.SetPadInput(new PadInputState());
+                UpdateDisabledBackSuppressor();
                 SetStatus(new ControllerStatus { State = "disabled", Mode = cfg.Mode });
                 _ct.WaitHandle.WaitOne(500);
                 continue;
             }
+
+            // The pipeline owns the event5 grab while the virtual pad runs.
+            _disabledBackSuppressor?.Dispose();
+            _disabledBackSuppressor = null;
             SetStatus(new ControllerStatus
             {
                 State = "waiting",
@@ -78,7 +84,37 @@ public sealed class ControllerService
             if (!_ct.IsCancellationRequested)
                 _ct.WaitHandle.WaitOne(700);
         }
+        _disabledBackSuppressor?.Dispose();
+        _disabledBackSuppressor = null;
         SetStatus(new ControllerStatus { State = "stopped" });
+    }
+
+    /// <summary>
+    /// While the virtual pad is disabled there is no pipeline to own the
+    /// event5 grab, but the EC may still hold RightCtrl/RightShift triggers.
+    /// Grab and drain the vendor keyboard interface so they cannot leak into
+    /// the desktop as modifier keys.
+    /// </summary>
+    private void UpdateDisabledBackSuppressor()
+    {
+        var wc = _config.Snapshot().WinControls;
+        var needed = wc is not null && ControllerPipeline.ShouldGrabBackButtons(wc);
+        if (!needed)
+        {
+            _disabledBackSuppressor?.Dispose();
+            _disabledBackSuppressor = null;
+            return;
+        }
+
+        if (_disabledBackSuppressor is null)
+        {
+            var path = ControllerPipeline.FindBackButtons();
+            if (path is null) return;
+            _disabledBackSuppressor = EvdevDevice.Open(path, grab: true);
+            if (_disabledBackSuppressor is not null)
+                Logger.Info($"Controller: rear-button triggers suppressed while disabled ({path}).");
+        }
+        _disabledBackSuppressor?.ReadEvents(_ => { });
     }
 
     public void Restart()

@@ -72,7 +72,7 @@
                   </ComboBox>
                 </StackPanel>
               </Grid>
-              <TextBlock Text="支持映射为 A/B/X/Y、肩键、扳机、L3/R3、Back/Start/Guide 和方向键；映射由守护进程合成，按住背键时按键会保持按下。应用后控制器会重启约 1–2 秒。" Classes="muted" TextWrapping="Wrap" />
+              <TextBlock Text="支持映射为 A/B/X/Y、肩键、扳机、L3/R3、Back/Start/Guide 和方向键。映射由守护进程合成，使用内部触发键并独占厂商键盘接口，不会向桌面发送按键；按住背键时目标按键保持按下。应用后控制器会重启约 1–2 秒。" Classes="muted" TextWrapping="Wrap" />
             </StackPanel>
 
             <StackPanel Spacing="6">

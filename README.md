@@ -26,10 +26,12 @@ cluster:
   applies to both the PS4 report and the preview.
 - **WinControls** — mouse mode, trigger mapping, vibration, deadzones. L4/R4
   can be mapped to any Xbox 360 button (A/B/X/Y, LB/RB, LT/RT, L3/R3,
-  Back/Start/Guide, D-pad). The daemon synthesizes the mapped button from the
-  EC rear-button trigger and keeps it held stably; the UI shows a live Xbox 360
-  diagram and highlights the mapped button when a rear button is pressed. The
-  original EC configuration is backed up before the first write.
+  Back/Start/Guide, D-pad). The daemon synthesizes the mapped button from a
+  neutral EC trigger and grabs the vendor keyboard interface, so trigger keys
+  never reach the desktop and the mapped button stays held instead of pulsing
+  or toggling firmware hotkeys. The UI shows a live Xbox 360 diagram and
+  highlights the mapped button when a rear button is pressed. The original EC
+  configuration is backed up before the first write.
 - **Monitoring** — CPU/GPU temperature, usage, clocks, package power, fan RPM,
   battery, VRAM.
 - **Screen brightness** — direct `amdgpu_bl1` control.
@@ -128,8 +130,10 @@ monitoring threads each use well below 1 % of a core.
 - WinControls writes the GPD EC configuration and restarts the controller for
   a few seconds. A raw backup is stored in `/var/lib/gpd-control-center/`.
   The EC config persists across operating systems. On startup the daemon checks
-  the rear-button slots and restores its own F20/F21 trigger mapping if Windows
-  WinControls or another tool left a different mapping behind.
+  the rear-button slots and restores its own trigger mapping if Windows
+  WinControls or another tool left a different mapping behind. Gamepad mappings
+  use RightCtrl/RightShift as internal triggers and grab the vendor keyboard
+  interface, so the triggers do not reach the desktop.
 - Fan control restores the firmware automatic mode when the daemon stops.
 - `acpi_call`, `iio-trig-hrtimer` and `gpd_fan` kernel modules are required.
   They are expected to be provided by the distribution or DKMS; they are not

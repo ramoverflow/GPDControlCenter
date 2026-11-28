@@ -183,13 +183,13 @@ public sealed class WinControlsService
     }
 
     private static bool BackButtonsDiffer(byte[] cfg, WinControlsConfig wc) =>
-        BackButtonDiffers(cfg, left: true, wc.L4Target) ||
-        BackButtonDiffers(cfg, left: false, wc.R4Target);
+        BackButtonDiffers(cfg, left: true, wc.L4Target, wc) ||
+        BackButtonDiffers(cfg, left: false, wc.R4Target, wc);
 
-    private static bool BackButtonDiffers(byte[] cfg, bool left, BackButtonTarget target)
+    private static bool BackButtonDiffers(byte[] cfg, bool left, BackButtonTarget target, WinControlsConfig wc)
     {
         if (target == BackButtonTarget.Unchanged) return false;
-        var action = BackButtonAction(target, left);
+        var action = BackButtonAction(target, left, wc);
         if (action == 0) return false;
 
         var actionOffset = left ? ButtonOffsets["extra_l1"] : ButtonOffsets["extra_r1"];
@@ -234,8 +234,8 @@ public sealed class WinControlsService
                 if (cfg.Triggers == TriggerMode.Gpd) ApplyButtons(next, TriggerGpd);
                 else if (cfg.Triggers == TriggerMode.MouseClicks) ApplyButtons(next, TriggerClicks);
 
-                ApplyBackButton(next, left: true, cfg.L4Target);
-                ApplyBackButton(next, left: false, cfg.R4Target);
+                ApplyBackButton(next, left: true, cfg.L4Target, cfg);
+                ApplyBackButton(next, left: false, cfg.R4Target, cfg);
                 Logger.Info($"WinControls: back buttons L4={cfg.L4Target}, R4={cfg.R4Target}.");
 
                 next[66] = cfg.Vibration switch
@@ -365,11 +365,11 @@ public sealed class WinControlsService
     /// macro chain; slot 1 carries the action and slot 4's delay is the macro
     /// start time. Clear the unused slots so an old macro cannot fire too.
     /// </summary>
-    private static void ApplyBackButton(byte[] cfg, bool left, BackButtonTarget target)
+    private static void ApplyBackButton(byte[] cfg, bool left, BackButtonTarget target, WinControlsConfig wc)
     {
         if (target == BackButtonTarget.Unchanged) return;
 
-        var action = BackButtonAction(target, left);
+        var action = BackButtonAction(target, left, wc);
         if (action == 0) return;
 
         var actionOffset = left ? ButtonOffsets["extra_l1"] : ButtonOffsets["extra_r1"];
@@ -388,13 +388,19 @@ public sealed class WinControlsService
         }
     }
 
-    private static ushort BackButtonAction(BackButtonTarget target, bool left) => target switch
+    private static ushort BackButtonAction(BackButtonTarget target, bool left, WinControlsConfig wc) => target switch
     {
         BackButtonTarget.Unchanged => 0,
         BackButtonTarget.SystemKeys => ActionMap[left ? "sysrq" : "pause"],
-        // The EC macro engine pulses its output while the rear button is held.
-        // Gamepad actions are therefore synthesized by ControllerPipeline from
-        // the reliable F20/F21 trigger instead of being written to the EC.
+        BackButtonTarget.Independent => ActionMap[left ? "f20" : "f21"],
+        // The GPD EC treats F13-F24 as its own Fn hotkey layer (F14 opens
+        // Settings, F20/F21 toggle mic/touchpad). Use neutral modifiers as
+        // internal triggers; ControllerPipeline grabs the vendor keyboard
+        // interface so they never reach the desktop. Gamepad actions are
+        // synthesized from these triggers. If custom WinControls keyboard
+        // mappings are enabled, keep F20/F21 because event5 cannot be grabbed.
+        _ when wc.MouseMode == MouseMode.Unchanged && wc.Triggers == TriggerMode.Unchanged
+            => ActionMap[left ? "rightctrl" : "rightshift"],
         _ => ActionMap[left ? "f20" : "f21"]
     };
 

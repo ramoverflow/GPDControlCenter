@@ -263,8 +263,8 @@ public enum L4R4Mode
 }
 
 /// <summary>
-/// What a rear L4/R4 button should emit. The GPD EC understands both keyboard
-/// HID usages and vendor Xbox 360 button actions (0xFF01-0xFF15).
+/// What a rear L4/R4 button should emit. The EC only supplies a keyboard
+/// trigger; ControllerPipeline synthesizes the selected gamepad button.
 /// </summary>
 public enum BackButtonTarget
 {
