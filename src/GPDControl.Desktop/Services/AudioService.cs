@@ -32,15 +32,17 @@ public sealed class AudioService
         }
     }
 
-    public async Task SetVolumeAsync(double volume)
+    public async Task<string?> SetVolumeAsync(double volume)
     {
         volume = Math.Clamp(volume, 0, 1.5);
-        await RunAsync("wpctl", $"set-volume @DEFAULT_AUDIO_SINK@ {volume.ToString("0.00", CultureInfo.InvariantCulture)}");
+        var (code, _, stderr) = await RunAsync("wpctl", $"set-volume @DEFAULT_AUDIO_SINK@ {volume.ToString("0.00", CultureInfo.InvariantCulture)}");
+        return code == 0 ? null : (string.IsNullOrWhiteSpace(stderr) ? "wpctl set-volume failed" : stderr.Trim());
     }
 
-    public async Task ToggleMuteAsync()
+    public async Task<string?> ToggleMuteAsync()
     {
-        await RunAsync("wpctl", "set-mute @DEFAULT_AUDIO_SINK@ toggle");
+        var (code, _, stderr) = await RunAsync("wpctl", "set-mute @DEFAULT_AUDIO_SINK@ toggle");
+        return code == 0 ? null : (string.IsNullOrWhiteSpace(stderr) ? "wpctl set-mute failed" : stderr.Trim());
     }
 
     private static async Task<(int Code, string Out, string Err)> RunAsync(string file, string args)

@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using GPDControl.Desktop.Services;
@@ -9,8 +10,28 @@ namespace GPDControl.Desktop.ViewModels;
 
 public partial class SettingsViewModel : PageViewModel
 {
+    private const int DebounceMs = 120;
+    private const int FeedbackGraceMs = 1200;
+
     private readonly AudioService _audio;
     private bool _loaded;
+
+    // Brightness edits are applied live. While a slider change or its RPC is
+    // pending, incoming snapshots must not overwrite the value, otherwise the
+    // one-second state push makes the slider jump back to the old level.
+    private CancellationTokenSource? _brightnessCts;
+    private bool _brightnessPending;
+    private bool _brightnessInitializing;
+    private long _brightnessGraceUntil;
+
+    // Audio is a UI-local service (wpctl). Changes are applied live and the
+    // current sink state is polled while this page is visible.
+    private CancellationTokenSource? _volumeCts;
+    private bool _volumePending;
+    private bool _volumeInitializing;
+    private long _volumeGraceUntil;
+    private DispatcherTimer? _audioTimer;
+    private bool _audioPollBusy;
 
     public override string Title => "设置";
     public override string Subtitle => "屏幕、音量、诊断、日志与关于";
@@ -27,6 +48,8 @@ public partial class SettingsViewModel : PageViewModel
     [ObservableProperty] private string _logsText = "";
     [ObservableProperty] private string _diagnosticsSummary = "尚未运行";
 
+    public bool NotMuted => !Muted;
+
     public ObservableCollection<DiagnosticItem> Diagnostics { get; } = new();
 
     public SettingsViewModel(DaemonClient client, AudioService audio) : base(client)
@@ -38,59 +61,201 @@ public partial class SettingsViewModel : PageViewModel
     {
         if (!_loaded)
         {
-            BrightnessPercent = s.Brightness.Available ? s.Brightness.Percent : 50;
-            BrightnessAvailable = s.Brightness.Available;
+            _loaded = true;
             VersionText = $"GPD Control Center {s.DaemonVersion}";
             DeviceText = $"{s.Device.Model} · {s.Device.Cpu} · {s.Device.Kernel}";
-            _loaded = true;
         }
-        else if (s.Brightness.Available)
-        {
-            BrightnessPercent = s.Brightness.Percent;
-        }
+
         BrightnessAvailable = s.Brightness.Available;
+        if (!s.Brightness.Available) return;
+
+        // Do not fight the user while a change is being applied, and ignore a
+        // snapshot that may have been produced before the latest write.
+        if (_brightnessPending || Environment.TickCount64 < _brightnessGraceUntil) return;
+        SetBrightnessFromSnapshot(s.Brightness.Percent);
     }
 
     public override async Task ActivateAsync()
     {
         await RefreshAudioAsync();
+        _audioTimer ??= CreateAudioTimer();
+        if (!_audioTimer.IsEnabled) _audioTimer.Start();
+    }
+
+    public override Task DeactivateAsync()
+    {
+        _audioTimer?.Stop();
+        return Task.CompletedTask;
+    }
+
+    partial void OnMutedChanged(bool value) => OnPropertyChanged(nameof(NotMuted));
+
+    partial void OnBrightnessPercentChanged(int value)
+    {
+        if (_brightnessInitializing || !BrightnessAvailable) return;
+        _brightnessPending = true;
+        _brightnessCts?.Cancel();
+        var cts = new CancellationTokenSource();
+        _brightnessCts = cts;
+        _ = ApplyBrightnessDebouncedAsync(value, cts);
+    }
+
+    partial void OnVolumePercentChanged(double value)
+    {
+        if (_volumeInitializing || !AudioAvailable) return;
+        _volumePending = true;
+        _volumeCts?.Cancel();
+        var cts = new CancellationTokenSource();
+        _volumeCts = cts;
+        _ = ApplyVolumeDebouncedAsync(value, cts);
+    }
+
+    private void SetBrightnessFromSnapshot(int percent)
+    {
+        _brightnessInitializing = true;
+        try
+        {
+            BrightnessPercent = Math.Clamp(percent, 0, 100);
+        }
+        finally
+        {
+            _brightnessInitializing = false;
+        }
+    }
+
+    private async Task ApplyBrightnessDebouncedAsync(int percent, CancellationTokenSource cts)
+    {
+        try
+        {
+            await Task.Delay(DebounceMs, cts.Token);
+            var state = await Client.SetBrightnessAsync(percent, cts.Token);
+            if (state is null) return;
+            BrightnessAvailable = state.Available;
+            if (!string.IsNullOrWhiteSpace(state.LastError))
+                DiagnosticsSummary = state.LastError;
+            _brightnessGraceUntil = Environment.TickCount64 + FeedbackGraceMs;
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            DiagnosticsSummary = ex.Message;
+        }
+        finally
+        {
+            if (ReferenceEquals(_brightnessCts, cts))
+            {
+                _brightnessPending = false;
+                _brightnessCts = null;
+            }
+            cts.Dispose();
+        }
+    }
+
+    private DispatcherTimer CreateAudioTimer()
+    {
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        timer.Tick += (_, _) =>
+        {
+            if (_volumePending || _audioPollBusy) return;
+            if (Environment.TickCount64 < _volumeGraceUntil) return;
+            _ = PollAudioAsync();
+        };
+        return timer;
+    }
+
+    private async Task PollAudioAsync()
+    {
+        if (_audioPollBusy) return;
+        _audioPollBusy = true;
+        try
+        {
+            await RefreshAudioCoreAsync();
+        }
+        catch (Exception ex)
+        {
+            AudioError = ex.Message;
+        }
+        finally
+        {
+            _audioPollBusy = false;
+        }
+    }
+
+    private async Task RefreshAudioCoreAsync()
+    {
+        var state = await _audio.GetAsync();
+        AudioAvailable = state.Available;
+        AudioError = state.Error ?? "";
+        if (!state.Available) return;
+
+        _volumeInitializing = true;
+        try
+        {
+            VolumePercent = Math.Round(state.Volume * 100);
+        }
+        finally
+        {
+            _volumeInitializing = false;
+        }
+        Muted = state.Muted;
+    }
+
+    private async Task ApplyVolumeDebouncedAsync(double percent, CancellationTokenSource cts)
+    {
+        try
+        {
+            await Task.Delay(DebounceMs, cts.Token);
+            var error = await _audio.SetVolumeAsync(percent / 100.0);
+            AudioError = error ?? "";
+            _volumeGraceUntil = Environment.TickCount64 + FeedbackGraceMs;
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            AudioError = ex.Message;
+        }
+        finally
+        {
+            if (ReferenceEquals(_volumeCts, cts))
+            {
+                _volumePending = false;
+                _volumeCts = null;
+            }
+            cts.Dispose();
+        }
     }
 
     [RelayCommand]
     private async Task RefreshAudioAsync()
     {
-        var state = await _audio.GetAsync();
-        AudioAvailable = state.Available;
-        AudioError = state.Error ?? "";
-        VolumePercent = Math.Round(state.Volume * 100);
-        Muted = state.Muted;
-    }
-
-    [RelayCommand]
-    private async Task ApplyVolumeAsync()
-    {
-        await _audio.SetVolumeAsync(VolumePercent / 100.0);
-        await RefreshAudioAsync();
+        try
+        {
+            await RefreshAudioCoreAsync();
+        }
+        catch (Exception ex)
+        {
+            AudioError = ex.Message;
+        }
     }
 
     [RelayCommand]
     private async Task ToggleMuteAsync()
     {
-        await _audio.ToggleMuteAsync();
-        await RefreshAudioAsync();
-    }
-
-    [RelayCommand]
-    private async Task ApplyBrightnessAsync()
-    {
+        _volumePending = true;
         try
         {
-            var state = await Client.SetBrightnessAsync(BrightnessPercent);
-            if (state is not null) BrightnessAvailable = state.Available;
+            var error = await _audio.ToggleMuteAsync();
+            AudioError = error ?? "";
+            await RefreshAudioCoreAsync();
+            _volumeGraceUntil = Environment.TickCount64 + FeedbackGraceMs;
         }
         catch (Exception ex)
         {
-            DiagnosticsSummary = ex.Message;
+            AudioError = ex.Message;
+        }
+        finally
+        {
+            _volumePending = false;
         }
     }
 

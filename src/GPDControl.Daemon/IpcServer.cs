@@ -269,6 +269,10 @@ public sealed class IpcServer
                 lock (_clientsGate) clients = _clients.ToArray();
                 if (clients.Length == 0) continue;
 
+                // Pick up brightness changes made outside the UI (for example
+                // GNOME's slider or the firmware hotkeys) before pushing state.
+                _brightness.Refresh();
+
                 var snapshot = _hub.GetSnapshot();
                 var metricsElement = ToElement(snapshot.Metrics, AppJsonContext.Default.Metrics);
                 var stateElement = ToElement(snapshot, AppJsonContext.Default.Snapshot);
