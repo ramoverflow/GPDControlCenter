@@ -284,7 +284,11 @@ cleans the IIO trigger. If a process is SIGKILLed, the next start cleans the sta
    into slot 1 for `Independent` and every gamepad target, clear slots 2–4, and
    let `ControllerPipeline` latch the trigger for 120 ms and synthesize
    `L4Target`/`R4Target` on the virtual pad. `SystemKeys` writes SysRq/Pause;
-   `Unchanged` leaves that side untouched.
+   `Unchanged` leaves that side untouched. The EC config persists across
+   operating systems, so `WinControlsService.ReconcileBackButtons` runs at
+   daemon startup, compares the rear-button slots with the saved config and
+   rewrites F20/F21 if Windows WinControls or another tool left a different
+   mapping. The diagnose path must not call the reconcile writer.
 8. Screen brightness: use the `brightness` value for UI percentage, not
    `actual_brightness` (the driver applies a non-linear curve).
 9. `/tmp` must be `1777`. Do not chmod `/usr`; `/usr/bin` and `/usr/lib` are

@@ -127,6 +127,9 @@ monitoring threads each use well below 1 % of a core.
   status instead of writing hardware on other machines.
 - WinControls writes the GPD EC configuration and restarts the controller for
   a few seconds. A raw backup is stored in `/var/lib/gpd-control-center/`.
+  The EC config persists across operating systems. On startup the daemon checks
+  the rear-button slots and restores its own F20/F21 trigger mapping if Windows
+  WinControls or another tool left a different mapping behind.
 - Fan control restores the firmware automatic mode when the daemon stops.
 - `acpi_call`, `iio-trig-hrtimer` and `gpd_fan` kernel modules are required.
   They are expected to be provided by the distribution or DKMS; they are not

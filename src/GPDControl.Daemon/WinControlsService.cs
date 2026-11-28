@@ -155,6 +155,61 @@ public sealed class WinControlsService
         }
     }
 
+    /// <summary>
+    /// The EC keeps its 256-byte WinControls config across reboots, including
+    /// anything the Windows tool wrote. If the rear-button slots no longer
+    /// match the saved Linux config, restore the F20/F21 trigger keys before
+    /// the controller pipeline starts. A Windows gamepad-action mapping would
+    /// otherwise pulse the physical pad and bypass the daemon's latch.
+    /// </summary>
+    public void ReconcileBackButtons()
+    {
+        try
+        {
+            // Never auto-write hardware on an unsupported GPD model.
+            if (!_hub.Device.Supported) return;
+            var wc = _config.Snapshot().WinControls;
+            if (wc is null) return;
+            var read = ReadFromDevice();
+            if (read is null) return;
+            if (!BackButtonsDiffer(read.Value.Cfg, wc)) return;
+            Logger.Info("WinControls: rear-button config differs from saved settings; restoring triggers.");
+            Apply(wc);
+        }
+        catch (Exception ex)
+        {
+            Logger.Warn($"WinControls rear-button reconcile failed: {ex.Message}");
+        }
+    }
+
+    private static bool BackButtonsDiffer(byte[] cfg, WinControlsConfig wc) =>
+        BackButtonDiffers(cfg, left: true, wc.L4Target) ||
+        BackButtonDiffers(cfg, left: false, wc.R4Target);
+
+    private static bool BackButtonDiffers(byte[] cfg, bool left, BackButtonTarget target)
+    {
+        if (target == BackButtonTarget.Unchanged) return false;
+        var action = BackButtonAction(target, left);
+        if (action == 0) return false;
+
+        var actionOffset = left ? ButtonOffsets["extra_l1"] : ButtonOffsets["extra_r1"];
+        var delayOffset = left ? DelayOffsets["extra_l1"] : DelayOffsets["extra_r1"];
+        for (var slot = 0; slot < 4; slot++)
+        {
+            var expectedAction = slot == 0 ? action : (ushort)0;
+            var ofs = actionOffset + slot * 2;
+            if (cfg[ofs] != (byte)(expectedAction & 0xFF) ||
+                cfg[ofs + 1] != (byte)(expectedAction >> 8))
+                return true;
+
+            var expectedDelay = slot == 3 ? 25 : 0;
+            var delayOfs = delayOffset + slot * 2;
+            if (cfg[delayOfs] != (byte)(expectedDelay & 0xFF) || cfg[delayOfs + 1] != 0)
+                return true;
+        }
+        return false;
+    }
+
     public WinControlsState Apply(WinControlsConfig cfg)
     {
         lock (_gate)

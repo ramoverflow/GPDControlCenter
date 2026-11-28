@@ -94,6 +94,7 @@ public static class Program
         var brightness = new BrightnessService(state);
         var winControls = new WinControlsService(state, config);
         winControls.Initialize();
+        winControls.ReconcileBackButtons();
 
         var tdp = new TdpService(state, config, cts.Token);
         var fan = new FanService(state, config, cts.Token);

@@ -199,6 +199,10 @@ udev `add`/`remove` 时重新枚举，因此切换模式后需要重启 Eden。�
 可调整鼠标模式、扳机、L4/R4、震动和死区。应用配置会写入 GPD EC，并在
 写入前把原始配置备份到 `/var/lib/gpd-control-center/wincontrols-backup.bin`。
 
+EC 配置会跨操作系统保留。守护进程启动时会检查背键槽位；如果 Windows
+WinControls 或其他工具留下了不同的映射，会自动恢复自己的 F20/F21 触发键，
+避免出现按住背键时目标按键反复脉冲。
+
 ## 运行路径
 
 | 路径 | 用途 |
