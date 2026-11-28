@@ -1,5 +1,7 @@
 # GPD Control Center
 
+[English](README.md) | [简体中文](README.zh-CN.md)
+
 A focused Linux control center for the **GPD Win Max 2 (G1619-04, Ryzen 7 7840U)**.
 
 GPD Control Center replaces the vendor utility workflow with a native .NET 11
