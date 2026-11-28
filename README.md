@@ -34,6 +34,20 @@ cluster:
 SteamOS overlays, Decky TDP integration, gamepad QAM chords, other handheld
 vendors and keyboard backlight control are intentionally out of scope.
 
+## Screenshots
+
+![Overview](docs/screenshots/overview.png)
+
+| TDP & fan | Controller |
+| :---: | :---: |
+| ![TDP & fan](docs/screenshots/tdp-fan.png) | ![Controller](docs/screenshots/controller.png) |
+| Power presets, temperature target and fan curves | PS4 / Switch Pro emulation, gyro mapping and live 3D preview |
+
+| WinControls | Settings |
+| :---: | :---: |
+| ![WinControls](docs/screenshots/wincontrols.png) | ![Settings](docs/screenshots/settings.png) |
+| EC-backed mouse, trigger, L4/R4 and deadzone configuration | Brightness, volume, diagnostics and logs |
+
 ## Install
 
 Build artifacts and both RPMs:
@@ -80,6 +94,28 @@ Requirements: .NET 11 SDK, clang, zlib-devel, rpm-build.
 dotnet publish src/GPDControl.Daemon -c Release -r linux-x64 -p:PublishAot=true -o artifacts/daemon
 dotnet publish src/GPDControl.Desktop -c Release -r linux-x64 -p:PublishAot=true -o artifacts/desktop
 ```
+
+## Resource usage
+
+The daemon is a small NativeAOT process. Measured on the reference unit
+(GPD Win Max 2 G1619-04, Ryzen 7 7840U, Fedora 45) with Switch Pro emulation,
+IMU sampling and the desktop UI connected:
+
+| Metric | Value |
+| --- | ---: |
+| CPU, 60 s average | 3.8 % of one core |
+| Resident memory (RSS) | 17.8 MiB |
+| Proportional memory (PSS) | 15.2 MiB |
+| Memory cgroup (current / peak) | 12.9 / 14.2 MiB |
+| Threads | 13 |
+| Open file descriptors | 13 |
+| Daemon binary (AOT) | 4.9 MiB |
+| Desktop UI install size (AOT + Skia/HarfBuzz) | 37 MiB |
+
+RSS and PSS stayed constant across repeated 30 s and 60 s samples, including
+while the 3D gyro preview streamed at 60 Hz. CPU time is dominated by the
+controller thread (IMU sampling plus 100 Hz emulated HID reports); fan, TDP and
+monitoring threads each use well below 1 % of a core.
 
 ## Notes
 

@@ -31,6 +31,20 @@ GPD Control Center 使用原生 .NET 11 实现，替代厂商工具链：
 SteamOS 叠加层、Decky TDP 集成、手柄 QAM 组合键、其他掌机品牌和键盘
 背光控制不在本项目范围内。
 
+## 界面截图
+
+![概览](docs/screenshots/overview.png)
+
+| TDP 与风扇 | 控制器 |
+| :---: | :---: |
+| ![TDP 与风扇](docs/screenshots/tdp-fan.png) | ![控制器](docs/screenshots/controller.png) |
+| 功耗预设、温度目标与风扇曲线 | PS4 / Switch Pro 模拟、体感映射和 3D 实时预览 |
+
+| WinControls | 设置 |
+| :---: | :---: |
+| ![WinControls](docs/screenshots/wincontrols.png) | ![设置](docs/screenshots/settings.png) |
+| EC 配置的鼠标、扳机、L4/R4 与死区 | 亮度、音量、诊断与日志 |
+
 ## 支持设备
 
 仅支持 **GPD Win Max 2 `G1619-04`**。在其他机器上，守护进程会报告
@@ -126,6 +140,27 @@ $GPDCC_KMOD_SRC/iio-trig-hrtimer-1.0
 dist/x86_64/gpd-control-center-1.0.0-1.fc45.x86_64.rpm
 dist/noarch/gpd-control-center-kmods-1.0.0-1.fc45.noarch.rpm
 ```
+
+## 资源占用
+
+守护进程是一个小型 NativeAOT 进程。以下数据在参考机器（GPD Win Max 2
+G1619-04，Ryzen 7 7840U，Fedora 45）上测得，条件为 Switch Pro 模拟、
+IMU 采样运行、桌面界面已连接：
+
+| 指标 | 数值 |
+| --- | ---: |
+| CPU（60 秒平均） | 单核 3.8% |
+| 常驻内存（RSS） | 17.8 MiB |
+| 比例内存（PSS） | 15.2 MiB |
+| memory cgroup（当前 / 峰值） | 12.9 / 14.2 MiB |
+| 线程数 | 13 |
+| 打开的文件描述符 | 13 |
+| 守护进程二进制（AOT） | 4.9 MiB |
+| 桌面界面安装大小（AOT + Skia/HarfBuzz） | 37 MiB |
+
+在 30 秒和 60 秒的重复采样中，RSS 与 PSS 保持不变；3D 体感预览以
+60 Hz 推送时也没有增长。CPU 主要来自控制器线程（IMU 采样和 100 Hz
+模拟 HID 报告），风扇、TDP 和监控线程各自远低于单核 1%。
 
 ## 使用
 
