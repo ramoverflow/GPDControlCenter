@@ -6,9 +6,20 @@ using GPDControl.Protocol;
 
 namespace GPDControl.Desktop.ViewModels;
 
-public sealed record TdpModeOption(TdpMode Value, string Label);
-public sealed record FanModeOption(FanMode Value, string Label);
-public sealed record FanSensorOption(FanSensor Value, string Label);
+public sealed class TdpModeOption : LocalizedOption<TdpMode>
+{
+    public TdpModeOption(TdpMode value, Func<AppStrings, string> labelFactory) : base(value, labelFactory) { }
+}
+
+public sealed class FanModeOption : LocalizedOption<FanMode>
+{
+    public FanModeOption(FanMode value, Func<AppStrings, string> labelFactory) : base(value, labelFactory) { }
+}
+
+public sealed class FanSensorOption : LocalizedOption<FanSensor>
+{
+    public FanSensorOption(FanSensor value, Func<AppStrings, string> labelFactory) : base(value, labelFactory) { }
+}
 
 public partial class FanPointVm : ObservableObject
 {
@@ -26,8 +37,8 @@ public partial class FanPointVm : ObservableObject
 
 public partial class TdpViewModel : PageViewModel
 {
-    public override string Title => "TDP 与风扇";
-    public override string Subtitle => "功耗、温度目标与风扇曲线";
+    public override string Title => Strings.TdpTitle;
+    public override string Subtitle => Strings.TdpSubtitle;
 
     private bool _loaded;
     private bool _loading;
@@ -42,40 +53,61 @@ public partial class TdpViewModel : PageViewModel
     [ObservableProperty] private FanModeOption? _selectedFanMode;
     [ObservableProperty] private FanSensorOption? _selectedFanSensor;
 
-    [ObservableProperty] private string _tdpStatus = "等待连接";
-    [ObservableProperty] private string _fanStatus = "等待连接";
+    [ObservableProperty] private string _tdpStatus = "";
+    [ObservableProperty] private string _fanStatus = "";
     [ObservableProperty] private string _fanRpm = "--";
     [ObservableProperty] private string _edgeTemp = "--";
     [ObservableProperty] private string _tctlTemp = "--";
     [ObservableProperty] private string _fanPwm = "--";
     [ObservableProperty] private string _lastError = "";
 
+    public string CurrentPwmText => Strings.CurrentPwmLabel(FanPwm);
+
     public ObservableCollection<FanPointVm> FanPoints { get; } = new();
     public IReadOnlyList<TdpModeOption> TdpModes { get; } = new[]
     {
-        new TdpModeOption(TdpMode.Quiet, "静音"),
-        new TdpModeOption(TdpMode.Balanced, "均衡"),
-        new TdpModeOption(TdpMode.Performance, "性能"),
-        new TdpModeOption(TdpMode.Custom, "自定义"),
+        new TdpModeOption(TdpMode.Quiet, s => s.TdpQuiet),
+        new TdpModeOption(TdpMode.Balanced, s => s.TdpBalanced),
+        new TdpModeOption(TdpMode.Performance, s => s.TdpPerformance),
+        new TdpModeOption(TdpMode.Custom, s => s.TdpCustom),
     };
     public IReadOnlyList<FanModeOption> FanModes { get; } = new[]
     {
-        new FanModeOption(FanMode.Auto, "自动（固件）"),
-        new FanModeOption(FanMode.Manual, "手动曲线"),
-        new FanModeOption(FanMode.Full, "全速"),
+        new FanModeOption(FanMode.Auto, s => s.FanAutoFirmware),
+        new FanModeOption(FanMode.Manual, s => s.FanManualCurve),
+        new FanModeOption(FanMode.Full, s => s.FanFullSpeed),
     };
     public IReadOnlyList<FanSensorOption> FanSensors { get; } = new[]
     {
-        new FanSensorOption(FanSensor.Edge, "Edge（GPU 边缘）"),
-        new FanSensorOption(FanSensor.Tctl, "Tctl（CPU 结温）"),
+        new FanSensorOption(FanSensor.Edge, s => s.FanSensorEdge),
+        new FanSensorOption(FanSensor.Tctl, s => s.FanSensorTctl),
     };
+
+    private string? _tdpState;
+    private int _tdpAppliedWatts;
+    private bool _tdpAppliedBoost;
+    private string? _tdpLastError;
+    private string? _fanState;
+    private string? _fanLastError;
 
     public TdpViewModel(DaemonClient client) : base(client)
     {
         SelectedTdpMode = TdpModes[1];
         SelectedFanMode = FanModes[0];
         SelectedFanSensor = FanSensors[0];
+        TdpStatus = Strings.WaitingConnection;
+        FanStatus = Strings.WaitingConnection;
     }
+
+    protected override void OnLanguageChanged()
+    {
+        base.OnLanguageChanged();
+        RefreshTdpStatus();
+        RefreshFanStatus();
+        OnPropertyChanged(nameof(CurrentPwmText));
+    }
+
+    partial void OnFanPwmChanged(string value) => OnPropertyChanged(nameof(CurrentPwmText));
 
     partial void OnSelectedTdpModeChanged(TdpModeOption? value)
     {
@@ -92,6 +124,31 @@ public partial class TdpViewModel : PageViewModel
         }
     }
 
+    private void RefreshTdpStatus()
+    {
+        TdpStatus = _tdpState switch
+        {
+            null => Strings.WaitingConnection,
+            "applied" => Strings.TdpApplied(_tdpAppliedWatts, _tdpAppliedBoost),
+            "unavailable" => Strings.TdpUnavailable,
+            "error" => Strings.ErrorPrefix + _tdpLastError,
+            _ => _tdpState
+        };
+    }
+
+    private void RefreshFanStatus()
+    {
+        FanStatus = _fanState switch
+        {
+            null => Strings.WaitingConnection,
+            "auto" => Strings.FanFirmwareAuto,
+            "manual" => Strings.FanManualRunning,
+            "unavailable" => Strings.FanUnavailable,
+            "error" => Strings.ErrorPrefix + _fanLastError,
+            _ => _fanState
+        };
+    }
+
     public override void ApplySnapshot(Snapshot s)
     {
         if (!_loaded)
@@ -99,21 +156,14 @@ public partial class TdpViewModel : PageViewModel
             LoadFromConfig(s.Config);
             _loaded = true;
         }
-        TdpStatus = s.Tdp.Status switch
-        {
-            "applied" => $"已应用 {s.Tdp.AppliedWatts} W{(s.Tdp.Boost ? " · Boost" : "")}",
-            "unavailable" => "不可用：acpi_call 未加载",
-            "error" => $"错误：{s.Tdp.LastError}",
-            _ => s.Tdp.Status
-        };
-        FanStatus = s.Fan.Status switch
-        {
-            "auto" => "固件自动控制",
-            "manual" => "手动曲线运行中",
-            "unavailable" => "不可用：未找到 gpdfan",
-            "error" => $"错误：{s.Fan.LastError}",
-            _ => s.Fan.Status
-        };
+        _tdpState = s.Tdp.Status;
+        _tdpAppliedWatts = s.Tdp.AppliedWatts;
+        _tdpAppliedBoost = s.Tdp.Boost;
+        _tdpLastError = s.Tdp.LastError;
+        RefreshTdpStatus();
+        _fanState = s.Fan.Status;
+        _fanLastError = s.Fan.LastError;
+        RefreshFanStatus();
         FanRpm = s.Fan.Rpm is null ? "--" : $"{s.Fan.Rpm} RPM";
         FanPwm = s.Fan.Pwm is null ? "--" : $"{Math.Round(s.Fan.Pwm.Value * 100.0 / 255)}%";
         EdgeTemp = s.Fan.EdgeTempC is null ? "--" : $"{s.Fan.EdgeTempC:0.0} °C";
@@ -153,7 +203,15 @@ public partial class TdpViewModel : PageViewModel
             };
             var state = await Client.SetTdpAsync(cfg);
             if (state is not null)
-                TdpStatus = state.Status == "applied" ? $"已应用 {cfg.TdpWatts} W" : state.LastError ?? state.Status;
+            {
+                _tdpState = state.Status;
+                _tdpAppliedWatts = cfg.TdpWatts;
+                _tdpAppliedBoost = state.Boost;
+                _tdpLastError = state.LastError;
+                TdpStatus = state.Status == "applied"
+                    ? Strings.TdpApplied(cfg.TdpWatts, state.Boost)
+                    : state.LastError ?? state.Status;
+            }
         }
         catch (Exception ex)
         {
@@ -173,7 +231,12 @@ public partial class TdpViewModel : PageViewModel
                 Curve = FanPoints.OrderBy(p => p.TempC).Select(p => new FanPoint(p.TempC, p.Percent)).ToList()
             };
             var state = await Client.SetFanAsync(cfg);
-            if (state is not null) FanStatus = state.Status;
+            if (state is not null)
+            {
+                _fanState = state.Status;
+                _fanLastError = state.LastError;
+                RefreshFanStatus();
+            }
         }
         catch (Exception ex)
         {

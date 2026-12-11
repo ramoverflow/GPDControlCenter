@@ -3,6 +3,7 @@ using System.Numerics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
+using GPDControl.Desktop.Services;
 
 namespace GPDControl.Desktop.Controls;
 
@@ -33,6 +34,19 @@ public sealed class GyroCuboid : Control
     static GyroCuboid()
     {
         AffectsRender<GyroCuboid>(OrientationProperty, LiveProperty);
+    }
+
+    public GyroCuboid()
+    {
+        AppStrings.Current.LanguageChanged += OnLanguageChanged;
+    }
+
+    private void OnLanguageChanged() => InvalidateVisual();
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        AppStrings.Current.LanguageChanged -= OnLanguageChanged;
+        base.OnDetachedFromVisualTree(e);
     }
 
     private static readonly Point3[] Vertices =
@@ -112,7 +126,7 @@ public sealed class GyroCuboid : Control
 
         if (!Live)
         {
-            var text = new FormattedText("体感未启用", CultureInfo.InvariantCulture,
+            var text = new FormattedText(AppStrings.Current.GyroDisabled, CultureInfo.InvariantCulture,
                 FlowDirection.LeftToRight, new Typeface("Noto Sans CJK SC"), 12, LabelBrush);
             context.DrawText(text, new Point(cx - text.Width / 2, h - 22));
         }

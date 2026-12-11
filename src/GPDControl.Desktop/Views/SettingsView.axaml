@@ -8,18 +8,33 @@
   <ScrollViewer>
     <StackPanel Spacing="16">
       <StackPanel Spacing="4">
-        <TextBlock Text="设置" Classes="h1" />
-        <TextBlock Text="屏幕亮度、音量、诊断、日志与关于" Classes="muted" />
+        <TextBlock Text="{Binding Strings.SettingsTitle}" Classes="h1" />
+        <TextBlock Text="{Binding Strings.SettingsSubtitle}" Classes="muted" />
       </StackPanel>
+
+      <Border Classes="card">
+        <StackPanel Spacing="8">
+          <TextBlock Text="{Binding Strings.LanguageTitle}" Classes="h2" />
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+            <TextBlock Text="{Binding Strings.LanguageLabel}" Classes="muted" VerticalAlignment="Center" />
+            <ComboBox Grid.Column="1" SelectedIndex="{Binding LanguageIndex, Mode=TwoWay}">
+              <ComboBoxItem Content="{Binding Strings.AutoOptionLabel}" />
+              <ComboBoxItem Content="{Binding Strings.ChineseOptionLabel}" />
+              <ComboBoxItem Content="{Binding Strings.EnglishOptionLabel}" />
+            </ComboBox>
+          </Grid>
+          <TextBlock Text="{Binding Strings.LanguageHint}" Classes="muted" TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
 
       <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
         <Border Grid.Column="0" Classes="card">
           <StackPanel Spacing="14">
-            <TextBlock Text="系统调节" Classes="h2" />
+            <TextBlock Text="{Binding Strings.SystemTuning}" Classes="h2" />
 
             <StackPanel Spacing="4">
               <Grid ColumnDefinitions="*,Auto">
-                <TextBlock Text="屏幕亮度" Classes="muted" />
+                <TextBlock Text="{Binding Strings.ScreenBrightness}" Classes="muted" />
                 <TextBlock Grid.Column="1" Text="{Binding BrightnessPercent, StringFormat='{}{0}%'}" />
               </Grid>
               <Slider Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True" Value="{Binding BrightnessPercent, Mode=TwoWay}" IsEnabled="{Binding BrightnessAvailable}" />
@@ -31,7 +46,7 @@
               <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
                 <Button Grid.Column="0" Command="{Binding ToggleMuteCommand}" Classes="icon"
                         Width="28" Height="28" IsEnabled="{Binding AudioAvailable}"
-                        ToolTip.Tip="静音 / 取消静音">
+                        ToolTip.Tip="{Binding Strings.MuteTooltip}">
                   <Panel>
                     <Path Data="M3,9v6h4l5,5V4L7,9H3z M16.5,12c0-1.77-1.02-3.29-2.5-4.03v8.05C15.48,15.29,16.5,13.77,16.5,12z M14,3.23v2.06c2.89,0.86,5,3.54,5,6.71s-2.11,5.85-5,6.71v2.06c4.01-0.91,7-4.49,7-8.77S18.01,4.14,14,3.23z"
                           Fill="{StaticResource Fg1}" Stretch="Uniform" Width="16" Height="16"
@@ -41,11 +56,11 @@
                           IsVisible="{Binding Muted}" />
                   </Panel>
                 </Button>
-                <TextBlock Grid.Column="1" Text="输出音量" Classes="muted" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="{Binding Strings.OutputVolume}" Classes="muted" VerticalAlignment="Center" />
                 <TextBlock Grid.Column="2" Text="{Binding VolumePercent, StringFormat='{}{0:0}%'}" VerticalAlignment="Center" />
               </Grid>
               <Slider Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True" Value="{Binding VolumePercent, Mode=TwoWay}" IsEnabled="{Binding AudioAvailable}" />
-              <TextBlock Text="已静音" Foreground="{StaticResource Warn}" IsVisible="{Binding Muted}" />
+              <TextBlock Text="{Binding Strings.MutedText}" Foreground="{StaticResource Warn}" IsVisible="{Binding Muted}" />
               <TextBlock Text="{Binding AudioError}" Classes="muted" TextWrapping="Wrap" />
             </StackPanel>
 
@@ -55,13 +70,13 @@
         <Border Grid.Column="1" Classes="card">
           <StackPanel Spacing="12">
             <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Text="诊断" Classes="h2" />
+              <TextBlock Text="{Binding Strings.DiagnosticsTitle}" Classes="h2" />
               <TextBlock Grid.Column="1" Text="{Binding DiagnosticsSummary}" Classes="muted" />
             </Grid>
             <StackPanel Orientation="Horizontal" Spacing="8">
-              <Button Content="运行诊断" Command="{Binding RunDiagnosticsCommand}" Classes="secondary" />
-              <Button Content="加载日志" Command="{Binding LoadLogsCommand}" Classes="secondary" />
-              <Button Content="配置目录" Command="{Binding OpenConfigFolderCommand}" Classes="secondary" />
+              <Button Content="{Binding Strings.RunDiagnostics}" Command="{Binding RunDiagnosticsCommand}" Classes="secondary" />
+              <Button Content="{Binding Strings.LoadLogs}" Command="{Binding LoadLogsCommand}" Classes="secondary" />
+              <Button Content="{Binding Strings.ConfigFolder}" Command="{Binding OpenConfigFolderCommand}" Classes="secondary" />
             </StackPanel>
             <Border Background="{StaticResource Bg2}" CornerRadius="8" Padding="10">
               <ScrollViewer MaxHeight="220">
@@ -86,7 +101,7 @@
 
       <Border Classes="card">
         <StackPanel Spacing="10">
-          <TextBlock Text="日志" Classes="h2" />
+          <TextBlock Text="{Binding Strings.LogsTitle}" Classes="h2" />
           <TextBox Text="{Binding LogsText}" IsReadOnly="True" AcceptsReturn="True" Height="180" FontFamily="Noto Sans Mono CJK SC" FontSize="12" TextWrapping="NoWrap" />
         </StackPanel>
       </Border>
@@ -94,7 +109,7 @@
       <Border Classes="card">
         <Grid ColumnDefinitions="*,Auto">
           <StackPanel Spacing="4">
-            <TextBlock Text="关于" Classes="h2" />
+            <TextBlock Text="{Binding Strings.AboutTitle}" Classes="h2" />
             <TextBlock Text="{Binding VersionText}" />
             <TextBlock Text="{Binding DeviceText}" Classes="muted" />
             <TextBlock Text="MIT License" Classes="muted" />

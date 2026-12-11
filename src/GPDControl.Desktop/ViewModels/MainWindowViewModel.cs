@@ -9,12 +9,19 @@ namespace GPDControl.Desktop.ViewModels;
 
 public partial class MainWindowViewModel : ObservableObject
 {
+    public AppStrings Strings { get; } = AppStrings.Current;
+
     private readonly DaemonClient _client;
+    private readonly NavItem _dashboardNav;
+    private readonly NavItem _tdpNav;
+    private readonly NavItem _controllerNav;
+    private readonly NavItem _winControlsNav;
+    private readonly NavItem _settingsNav;
     private Snapshot? _snapshot;
 
     [ObservableProperty] private PageViewModel _currentPage;
     [ObservableProperty] private NavItem? _selectedNavItem;
-    [ObservableProperty] private string _connectionText = "正在连接守护进程…";
+    [ObservableProperty] private string _connectionText = AppStrings.Current.ConnectingText;
     [ObservableProperty] private bool _connected;
     public bool NotConnected => !Connected;
     [ObservableProperty] private string _deviceText = "GPD Win Max 2";
@@ -34,11 +41,17 @@ public partial class MainWindowViewModel : ObservableObject
         var winControls = new WinControlsViewModel(client);
         var settings = new SettingsViewModel(client, audio);
 
-        NavItems.Add(new NavItem { Name = "概览", Glyph = "◈", Page = dashboard });
-        NavItems.Add(new NavItem { Name = "TDP 与风扇", Glyph = "◍", Page = tdp });
-        NavItems.Add(new NavItem { Name = "控制器", Glyph = "◉", Page = controller });
-        NavItems.Add(new NavItem { Name = "WinControls", Glyph = "⚙", Page = winControls });
-        NavItems.Add(new NavItem { Name = "设置", Glyph = "☰", Page = settings });
+        _dashboardNav = new NavItem { Name = AppStrings.Current.DashboardNav, Glyph = "◈", Page = dashboard };
+        _tdpNav = new NavItem { Name = AppStrings.Current.TdpNav, Glyph = "◍", Page = tdp };
+        _controllerNav = new NavItem { Name = AppStrings.Current.ControllerNav, Glyph = "◉", Page = controller };
+        _winControlsNav = new NavItem { Name = "WinControls", Glyph = "⚙", Page = winControls };
+        _settingsNav = new NavItem { Name = AppStrings.Current.SettingsNav, Glyph = "☰", Page = settings };
+        NavItems.Add(_dashboardNav);
+        NavItems.Add(_tdpNav);
+        NavItems.Add(_controllerNav);
+        NavItems.Add(_winControlsNav);
+        NavItems.Add(_settingsNav);
+        AppStrings.Current.LanguageChanged += OnLanguageChanged;
 
         _currentPage = dashboard;
         _selectedNavItem = NavItems[0];
@@ -57,6 +70,15 @@ public partial class MainWindowViewModel : ObservableObject
         if (_snapshot is not null) value.Page.ApplySnapshot(_snapshot);
         if (!ReferenceEquals(previous, value.Page)) _ = previous.DeactivateAsync();
         _ = value.Page.ActivateAsync();
+    }
+
+    private void OnLanguageChanged()
+    {
+        _dashboardNav.Name = AppStrings.Current.DashboardNav;
+        _tdpNav.Name = AppStrings.Current.TdpNav;
+        _controllerNav.Name = AppStrings.Current.ControllerNav;
+        _settingsNav.Name = AppStrings.Current.SettingsNav;
+        if (!_client.IsConnected) ConnectionText = AppStrings.Current.ConnectingText;
     }
 
     private void OnConnectionChanged(string text)
@@ -79,7 +101,7 @@ public partial class MainWindowViewModel : ObservableObject
             UptimeText = FormatUptime(snapshot.UptimeSeconds);
             Connected = _client.IsConnected;
             OnPropertyChanged(nameof(NotConnected));
-            ConnectionText = Connected ? "已连接" : "未连接";
+            ConnectionText = Connected ? AppStrings.Current.ConnectedText : AppStrings.Current.DisconnectedText;
             CurrentPage.ApplySnapshot(snapshot);
         });
     }
@@ -121,14 +143,16 @@ public partial class MainWindowViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            ConnectionText = $"重启失败: {ex.Message}";
+            ConnectionText = AppStrings.Current.RestartFailed(ex.Message);
         }
         await Task.CompletedTask;
     }
 
-    private static string FormatUptime(long seconds)
+    private string FormatUptime(long seconds)
     {
         var t = TimeSpan.FromSeconds(seconds);
-        return t.TotalHours >= 1 ? $"{(int)t.TotalHours} 小时 {t.Minutes} 分" : $"{t.Minutes} 分 {t.Seconds} 秒";
+        return t.TotalHours >= 1
+            ? $"{(int)t.TotalHours} {AppStrings.Current.HoursUnit} {t.Minutes} {AppStrings.Current.MinutesUnit}"
+            : $"{t.Minutes} {AppStrings.Current.MinutesUnit} {t.Seconds} {AppStrings.Current.SecondsUnit}";
     }
 }

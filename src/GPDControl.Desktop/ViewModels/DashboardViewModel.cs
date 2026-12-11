@@ -6,8 +6,8 @@ namespace GPDControl.Desktop.ViewModels;
 
 public partial class DashboardViewModel : PageViewModel
 {
-    public override string Title => "概览";
-    public override string Subtitle => "CPU / GPU / 风扇 / 电池";
+    public override string Title => Strings.DashboardTitle;
+    public override string Subtitle => Strings.DashboardSubtitle;
 
     [ObservableProperty] private string _cpuTemp = "--";
     [ObservableProperty] private string _gpuTemp = "--";
@@ -29,7 +29,37 @@ public partial class DashboardViewModel : PageViewModel
     [ObservableProperty] private bool _acOnline;
     [ObservableProperty] private string _deviceInfo = "";
 
+    private string? _controllerState;
+    private FanMode? _fanMode;
+    private string? _fanStatus;
+
     public DashboardViewModel(DaemonClient client) : base(client) { }
+
+    protected override void OnLanguageChanged()
+    {
+        base.OnLanguageChanged();
+        RefreshStatus();
+    }
+
+    private void RefreshStatus()
+    {
+        Controller = _controllerState switch
+        {
+            "running" => Strings.ControllerRunning,
+            "waiting" => Strings.ControllerWaiting,
+            "disabled" => Strings.ControllerDisabled,
+            "error" => Strings.ControllerErrorState,
+            null => "--",
+            _ => _controllerState
+        };
+        FanState = _fanMode switch
+        {
+            FanMode.Auto => Strings.FanAuto,
+            FanMode.Manual => Strings.FanManual,
+            FanMode.Full => Strings.FanFull,
+            _ => _fanStatus ?? "--"
+        };
+    }
 
     public override void ApplySnapshot(Snapshot s)
     {
@@ -50,21 +80,10 @@ public partial class DashboardViewModel : PageViewModel
         Vram = m.VramUsedGb is null || m.VramTotalGb is null ? "--" : $"{m.VramUsedGb:0.0} / {m.VramTotalGb:0.0} GB";
         AcOnline = m.AcOnline == true;
         Tdp = s.Tdp.Status == "applied" ? $"{s.Tdp.AppliedWatts} W" : s.Tdp.LastError ?? "--";
-        Controller = s.Controller.State switch
-        {
-            "running" => "运行中",
-            "waiting" => "等待手柄",
-            "disabled" => "已禁用",
-            "error" => "错误",
-            _ => s.Controller.State
-        };
-        FanState = s.Fan.Mode switch
-        {
-            FanMode.Auto => "自动",
-            FanMode.Manual => "手动曲线",
-            FanMode.Full => "全速",
-            _ => s.Fan.Status
-        };
+        _controllerState = s.Controller.State;
+        _fanMode = s.Fan.Mode;
+        _fanStatus = s.Fan.Status;
+        RefreshStatus();
         DeviceInfo = $"{s.Device.Model} · BIOS {s.Device.Bios} · {s.Device.Kernel}";
     }
 

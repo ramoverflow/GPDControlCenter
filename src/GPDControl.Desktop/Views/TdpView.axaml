@@ -7,18 +7,18 @@
   <ScrollViewer>
     <StackPanel Spacing="16">
       <StackPanel Spacing="4">
-        <TextBlock Text="TDP 与风扇" Classes="h1" />
-        <TextBlock Text="调整功耗上限、温度目标与风扇曲线" Classes="muted" />
+        <TextBlock Text="{Binding Strings.TdpTitle}" Classes="h1" />
+        <TextBlock Text="{Binding Strings.TdpSubtitle}" Classes="muted" />
       </StackPanel>
 
       <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
         <!-- TDP -->
         <Border Grid.Column="0" Classes="card">
           <StackPanel Spacing="14">
-            <TextBlock Text="功耗" Classes="h2" />
+            <TextBlock Text="{Binding Strings.Power}" Classes="h2" />
 
             <StackPanel Spacing="6">
-              <TextBlock Text="模式" Classes="muted" />
+              <TextBlock Text="{Binding Strings.ModeLabel}" Classes="muted" />
               <ComboBox ItemsSource="{Binding TdpModes}" SelectedItem="{Binding SelectedTdpMode}" HorizontalAlignment="Stretch">
                 <ComboBox.ItemTemplate>
                   <DataTemplate x:DataType="vm:TdpModeOption">
@@ -30,30 +30,30 @@
 
             <StackPanel Spacing="4">
               <Grid ColumnDefinitions="*,Auto">
-                <TextBlock Text="TDP 上限" Classes="muted" />
+                <TextBlock Text="{Binding Strings.TdpLimit}" Classes="muted" />
                 <TextBlock Grid.Column="1" Text="{Binding TdpWatts, StringFormat='{}{0} W'}" FontWeight="SemiBold" />
               </Grid>
               <Slider Minimum="4" Maximum="28" TickFrequency="1" IsSnapToTickEnabled="True" Value="{Binding TdpWatts}" />
-              <TextBlock Text="4–28 W；解锁后最高 32 W，注意散热。" Classes="muted" />
+              <TextBlock Text="{Binding Strings.TdpLimitHint}" Classes="muted" />
             </StackPanel>
 
             <StackPanel Spacing="4">
               <Grid ColumnDefinitions="*,Auto">
-                <TextBlock Text="温度目标" Classes="muted" />
+                <TextBlock Text="{Binding Strings.TempTarget}" Classes="muted" />
                 <TextBlock Grid.Column="1" Text="{Binding TempTargetC, StringFormat='{}{0} °C'}" />
               </Grid>
               <Slider Minimum="60" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True" Value="{Binding TempTargetC}" />
             </StackPanel>
 
-            <CheckBox Content="允许 TDP Boost（短时提高 fast/slow 限制）" IsChecked="{Binding Boost}" />
-            <CheckBox Content="强制设备安全范围" IsChecked="{Binding EnforceLimits}" />
-            <CheckBox Content="解锁高级范围（最高 32 W）" IsChecked="{Binding Unlocked}" />
+            <CheckBox Content="{Binding Strings.BoostOption}" IsChecked="{Binding Boost}" />
+            <CheckBox Content="{Binding Strings.EnforceLimits}" IsChecked="{Binding EnforceLimits}" />
+            <CheckBox Content="{Binding Strings.UnlockAdvanced}" IsChecked="{Binding Unlocked}" />
 
             <StackPanel Orientation="Horizontal" Spacing="8">
-              <Button Content="应用 TDP" Command="{Binding ApplyTdpCommand}" Classes="primary" />
-              <Button Content="静音 8W" Command="{Binding ApplyQuickPresetCommand}" CommandParameter="quiet" Classes="secondary" />
-              <Button Content="均衡 15W" Command="{Binding ApplyQuickPresetCommand}" CommandParameter="balanced" Classes="secondary" />
-              <Button Content="性能 25W" Command="{Binding ApplyQuickPresetCommand}" CommandParameter="performance" Classes="secondary" />
+              <Button Content="{Binding Strings.ApplyTdp}" Command="{Binding ApplyTdpCommand}" Classes="primary" />
+              <Button Content="{Binding Strings.QuietPreset}" Command="{Binding ApplyQuickPresetCommand}" CommandParameter="quiet" Classes="secondary" />
+              <Button Content="{Binding Strings.BalancedPreset}" Command="{Binding ApplyQuickPresetCommand}" CommandParameter="balanced" Classes="secondary" />
+              <Button Content="{Binding Strings.PerformancePreset}" Command="{Binding ApplyQuickPresetCommand}" CommandParameter="performance" Classes="secondary" />
             </StackPanel>
 
             <Border Background="{StaticResource Bg2}" CornerRadius="8" Padding="10">
@@ -68,11 +68,11 @@
         <!-- Fan -->
         <Border Grid.Column="1" Classes="card">
           <StackPanel Spacing="12">
-            <TextBlock Text="风扇" Classes="h2" />
+            <TextBlock Text="{Binding Strings.FanTitle}" Classes="h2" />
 
             <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
               <StackPanel Spacing="6">
-                <TextBlock Text="模式" Classes="muted" />
+                <TextBlock Text="{Binding Strings.ModeLabel}" Classes="muted" />
                 <ComboBox ItemsSource="{Binding FanModes}" SelectedItem="{Binding SelectedFanMode}" HorizontalAlignment="Stretch">
                   <ComboBox.ItemTemplate>
                     <DataTemplate x:DataType="vm:FanModeOption">
@@ -82,7 +82,7 @@
                 </ComboBox>
               </StackPanel>
               <StackPanel Grid.Column="1" Spacing="6">
-                <TextBlock Text="温度传感器" Classes="muted" />
+                <TextBlock Text="{Binding Strings.TempSensor}" Classes="muted" />
                 <ComboBox ItemsSource="{Binding FanSensors}" SelectedItem="{Binding SelectedFanSensor}" HorizontalAlignment="Stretch">
                   <ComboBox.ItemTemplate>
                     <DataTemplate x:DataType="vm:FanSensorOption">
@@ -96,7 +96,7 @@
             <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8">
               <Border Background="{StaticResource Bg2}" CornerRadius="8" Padding="9">
                 <StackPanel>
-                  <TextBlock Text="风扇" Classes="muted" />
+                  <TextBlock Text="{Binding Strings.Fan}" Classes="muted" />
                   <TextBlock Text="{Binding FanRpm}" FontWeight="SemiBold" />
                 </StackPanel>
               </Border>
@@ -115,8 +115,8 @@
             </Grid>
 
             <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Text="手动曲线" Classes="muted" />
-              <TextBlock Grid.Column="1" Text="{Binding FanPwm, StringFormat='当前 PWM {0}'}" Classes="muted" />
+              <TextBlock Text="{Binding Strings.ManualCurve}" Classes="muted" />
+              <TextBlock Grid.Column="1" Text="{Binding CurrentPwmText}" Classes="muted" />
             </Grid>
             <Border Background="{StaticResource Bg2}" CornerRadius="8" Padding="10">
               <ScrollViewer MaxHeight="280">
@@ -135,14 +135,14 @@
             </Border>
 
             <StackPanel Orientation="Horizontal" Spacing="8">
-              <Button Content="应用风扇" Command="{Binding ApplyFanCommand}" Classes="primary" />
-              <Button Content="恢复默认曲线" Command="{Binding ResetFanCurveCommand}" Classes="secondary" />
+              <Button Content="{Binding Strings.ApplyFan}" Command="{Binding ApplyFanCommand}" Classes="primary" />
+              <Button Content="{Binding Strings.ResetFanCurve}" Command="{Binding ResetFanCurveCommand}" Classes="secondary" />
             </StackPanel>
 
             <Border Background="{StaticResource Bg2}" CornerRadius="8" Padding="10">
               <StackPanel Spacing="3">
                 <TextBlock Text="{Binding FanStatus}" FontWeight="SemiBold" />
-                <TextBlock Text="手动曲线退出后自动回到固件控制。" Classes="muted" />
+                <TextBlock Text="{Binding Strings.ManualCurveHint}" Classes="muted" />
               </StackPanel>
             </Border>
           </StackPanel>

@@ -8,17 +8,17 @@
   <ScrollViewer>
     <StackPanel Spacing="16">
       <StackPanel Spacing="4">
-        <TextBlock Text="控制器" Classes="h1" />
-        <TextBlock Text="PS4 / Xbox 360 / Switch Pro / 体感 / 触摸板" Classes="muted" />
+        <TextBlock Text="{Binding Strings.ControllerTitle}" Classes="h1" />
+        <TextBlock Text="{Binding Strings.ControllerSubtitle}" Classes="muted" />
       </StackPanel>
 
       <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
         <Border Grid.Column="0" Classes="card">
           <StackPanel Spacing="14">
-            <TextBlock Text="输出与体感" Classes="h2" />
+            <TextBlock Text="{Binding Strings.OutputAndGyro}" Classes="h2" />
 
             <StackPanel Spacing="6">
-              <TextBlock Text="控制器模拟" Classes="muted" />
+              <TextBlock Text="{Binding Strings.Emulation}" Classes="muted" />
               <ComboBox ItemsSource="{Binding Modes}" SelectedItem="{Binding SelectedMode}" HorizontalAlignment="Stretch">
                 <ComboBox.ItemTemplate>
                   <DataTemplate x:DataType="vm:ControllerModeOption">
@@ -26,20 +26,20 @@
                   </DataTemplate>
                 </ComboBox.ItemTemplate>
               </ComboBox>
-              <TextBlock Text="PS4 使用蓝牙 DualShock 4 模拟，支持体感和触摸板；Switch Pro 使用原生蓝牙 HID，支持体感（无触摸板）；Xbox 360 不支持体感。" Classes="muted" TextWrapping="Wrap" />
-              <TextBlock Text="使用模拟手柄时，本机 Xbox 360 手柄会自动隐藏，Eden 只会看到一个模拟手柄；切回禁用或停止服务后自动恢复。切换模式后请重启 Eden 或重新打开输入设置。" Classes="muted" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding Strings.Ps4Explanation}" Classes="muted" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding Strings.HidePadExplanation}" Classes="muted" TextWrapping="Wrap" />
             </StackPanel>
 
-            <CheckBox Content="启用体感（IMU）" IsChecked="{Binding GyroEnabled}" IsVisible="{Binding SupportsGyro}" />
+            <CheckBox Content="{Binding Strings.EnableGyro}" IsChecked="{Binding GyroEnabled}" IsVisible="{Binding SupportsGyro}" />
 
             <StackPanel Spacing="6" IsVisible="{Binding ShowGyroControls}">
-              <TextBlock Text="IMU 采样率" Classes="muted" />
+              <TextBlock Text="{Binding Strings.ImuRate}" Classes="muted" />
               <ComboBox ItemsSource="{Binding ImuRates}" SelectedItem="{Binding ImuHz}" HorizontalAlignment="Stretch" />
             </StackPanel>
 
             <Border Background="{StaticResource Bg2}" CornerRadius="8" Padding="10" IsVisible="{Binding ShowGyroControls}">
               <StackPanel Spacing="8">
-                <TextBlock Text="体感轴映射（陀螺仪）" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding Strings.GyroAxisMapping}" FontWeight="SemiBold" />
                 <Grid ColumnDefinitions="42,*,58" RowDefinitions="Auto,Auto,Auto" RowSpacing="6" ColumnSpacing="6">
                   <TextBlock Text="X" VerticalAlignment="Center" />
                   <ComboBox Grid.Column="1" ItemsSource="{Binding GyroAxes}" SelectedItem="{Binding GyroXSource}" HorizontalAlignment="Stretch">
@@ -49,7 +49,7 @@
                       </DataTemplate>
                     </ComboBox.ItemTemplate>
                   </ComboBox>
-                  <CheckBox Grid.Column="2" Content="翻转" IsChecked="{Binding GyroXInvert}" />
+                  <CheckBox Grid.Column="2" Content="{Binding Strings.Invert}" IsChecked="{Binding GyroXInvert}" />
                   <TextBlock Grid.Row="1" Text="Y" VerticalAlignment="Center" />
                   <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding GyroAxes}" SelectedItem="{Binding GyroYSource}" HorizontalAlignment="Stretch">
                     <ComboBox.ItemTemplate>
@@ -58,7 +58,7 @@
                       </DataTemplate>
                     </ComboBox.ItemTemplate>
                   </ComboBox>
-                  <CheckBox Grid.Row="1" Grid.Column="2" Content="翻转" IsChecked="{Binding GyroYInvert}" />
+                  <CheckBox Grid.Row="1" Grid.Column="2" Content="{Binding Strings.Invert}" IsChecked="{Binding GyroYInvert}" />
                   <TextBlock Grid.Row="2" Text="Z" VerticalAlignment="Center" />
                   <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding GyroAxes}" SelectedItem="{Binding GyroZSource}" HorizontalAlignment="Stretch">
                     <ComboBox.ItemTemplate>
@@ -67,18 +67,18 @@
                       </DataTemplate>
                     </ComboBox.ItemTemplate>
                   </ComboBox>
-                  <CheckBox Grid.Row="2" Grid.Column="2" Content="翻转" IsChecked="{Binding GyroZInvert}" />
+                  <CheckBox Grid.Row="2" Grid.Column="2" Content="{Binding Strings.Invert}" IsChecked="{Binding GyroZInvert}" />
                 </Grid>
                 <TextBlock Text="{Binding GyroMapSummary}" FontWeight="SemiBold" />
                 <StackPanel Orientation="Horizontal" Spacing="8">
-                  <Button Content="恢复默认轴映射" Command="{Binding ResetGyroAxesCommand}" Classes="secondary" />
+                  <Button Content="{Binding Strings.ResetGyroAxes}" Command="{Binding ResetGyroAxesCommand}" Classes="secondary" />
                 </StackPanel>
-                <TextBlock Text="默认 X→X、Y→Y、Z→Z，本机默认翻转 Y。若某轴方向仍相反，调整对应来源或勾选“翻转”后应用。应用后转动设备，3D 预览会按映射后的轴旋转；此设置同时影响 PS4 输出和 3D 预览。" Classes="muted" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding Strings.DefaultAxisHint}" Classes="muted" TextWrapping="Wrap" />
               </StackPanel>
             </Border>
 
             <StackPanel Spacing="6" IsVisible="{Binding ShowTouchpadControls}">
-              <TextBlock Text="触摸板" Classes="muted" />
+              <TextBlock Text="{Binding Strings.Touchpad}" Classes="muted" />
               <ComboBox ItemsSource="{Binding Touchpads}" SelectedItem="{Binding SelectedTouchpad}" HorizontalAlignment="Stretch">
                 <ComboBox.ItemTemplate>
                   <DataTemplate x:DataType="vm:TouchpadOption">
@@ -86,11 +86,11 @@
                   </DataTemplate>
                 </ComboBox.ItemTemplate>
               </ComboBox>
-              <TextBlock Text="桌面直通不会拦截触摸板；选择 PS4 后桌面触摸板会暂时不可用。" Classes="muted" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding Strings.TouchpadHint}" Classes="muted" TextWrapping="Wrap" />
             </StackPanel>
 
             <StackPanel Spacing="6">
-              <TextBlock Text="背键行为" Classes="muted" />
+              <TextBlock Text="{Binding Strings.PaddleBehavior}" Classes="muted" />
               <ComboBox ItemsSource="{Binding PaddleModes}" SelectedItem="{Binding SelectedPaddles}" HorizontalAlignment="Stretch">
                 <ComboBox.ItemTemplate>
                   <DataTemplate x:DataType="vm:PaddleOption">
@@ -100,19 +100,19 @@
               </ComboBox>
             </StackPanel>
 
-            <CheckBox Content="A/B、X/Y 交换（Nintendo 模式）" IsChecked="{Binding NintendoAb}" />
+            <CheckBox Content="{Binding Strings.NintendoAb}" IsChecked="{Binding NintendoAb}" />
 
             <StackPanel Spacing="4">
               <Grid ColumnDefinitions="*,Auto">
-                <TextBlock Text="摇杆死区" Classes="muted" />
+                <TextBlock Text="{Binding Strings.StickDeadzone}" Classes="muted" />
                 <TextBlock Grid.Column="1" Text="{Binding StickDeadzone, StringFormat='{}{0}%'}" />
               </Grid>
               <Slider Minimum="0" Maximum="30" TickFrequency="1" IsSnapToTickEnabled="True" Value="{Binding StickDeadzone}" />
             </StackPanel>
 
             <StackPanel Orientation="Horizontal" Spacing="8">
-              <Button Content="应用控制器设置" Command="{Binding ApplyCommand}" IsEnabled="{Binding IsLoaded}" Classes="primary" />
-              <Button Content="重启控制器" Command="{Binding RestartCommand}" Classes="secondary" />
+              <Button Content="{Binding Strings.ApplyController}" Command="{Binding ApplyCommand}" IsEnabled="{Binding IsLoaded}" Classes="primary" />
+              <Button Content="{Binding Strings.RestartController}" Command="{Binding RestartCommand}" Classes="secondary" />
             </StackPanel>
 
             <Border Background="{StaticResource Bg2}" CornerRadius="8" Padding="10">
@@ -126,23 +126,23 @@
 
         <Border Grid.Column="1" Classes="card">
           <StackPanel Spacing="12">
-            <TextBlock Text="状态" Classes="h2" />
+            <TextBlock Text="{Binding Strings.Status}" Classes="h2" />
             <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="10">
-              <TextBlock Text="模拟设备" Classes="muted" />
+              <TextBlock Text="{Binding Strings.EmulatedDevice}" Classes="muted" />
               <TextBlock Grid.Column="1" Text="{Binding EmulatedName}" />
               <TextBlock Grid.Row="1" Text="IMU" Classes="muted" />
               <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding ImuText}" />
-              <TextBlock Grid.Row="2" Text="触摸板" Classes="muted" />
+              <TextBlock Grid.Row="2" Text="{Binding Strings.Touchpad}" Classes="muted" />
               <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding TouchpadText}" />
-              <TextBlock Grid.Row="3" Text="背键" Classes="muted" />
+              <TextBlock Grid.Row="3" Text="{Binding Strings.PaddleBehavior}" Classes="muted" />
               <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding BackButtonsText}" />
             </Grid>
 
             <StackPanel Spacing="12" IsVisible="{Binding ShowGyroControls}">
               <Border Height="1" Background="{StaticResource Bg3}" Margin="0,4" />
               <Grid ColumnDefinitions="*,Auto">
-                <TextBlock Text="体感预览" Classes="h2" />
-                <TextBlock Grid.Column="1" Text="X 红 · Y 绿 · Z 蓝" Classes="muted" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding Strings.GyroPreview}" Classes="h2" />
+                <TextBlock Grid.Column="1" Text="{Binding Strings.AxisLegend}" Classes="muted" VerticalAlignment="Center" />
               </Grid>
               <Border Background="{StaticResource Bg2}" CornerRadius="8" Height="260">
                 <controls:GyroCuboid Orientation="{Binding Orientation}" Live="{Binding GyroLive}" />
@@ -152,9 +152,9 @@
             </StackPanel>
 
             <Border Height="1" Background="{StaticResource Bg3}" Margin="0,4" />
-            <TextBlock Text="提示" Classes="h2" />
-            <TextBlock Text="如果状态一直显示“等待物理手柄”，请确认机身侧面的 Gamepad / Mouse 开关在 Gamepad 模式。" Classes="muted" TextWrapping="Wrap" />
-            <TextBlock Text="修改控制器模式或触摸板设置会让虚拟手柄短暂断开，这是正常现象。" Classes="muted" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding Strings.Tips}" Classes="h2" />
+            <TextBlock Text="{Binding Strings.TipWaitingHardware}" Classes="muted" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding Strings.TipReconnect}" Classes="muted" TextWrapping="Wrap" />
           </StackPanel>
         </Border>
       </Grid>

@@ -56,7 +56,7 @@ public sealed class DaemonClient : IDisposable
                 catch (Exception ex)
                 {
                     _lastError = ex.Message;
-                    ConnectionChanged?.Invoke($"未连接: {ex.Message}");
+                    ConnectionChanged?.Invoke(AppStrings.Current.NotConnectedWithError(ex.Message));
                 }
             }
             try { await Task.Delay(_connected ? 1500 : 2000, _cts.Token); }
@@ -79,12 +79,12 @@ public sealed class DaemonClient : IDisposable
         _gyroSent = false;
         _inputSent = false;
         _connected = true;
-        ConnectionChanged?.Invoke("已连接");
+        ConnectionChanged?.Invoke(AppStrings.Current.ConnectedText);
         _ = Task.Run(() => ReadLoopAsync(reader, ct), ct);
 
         var hello = await RequestAsync(Methods.Hello, null, AppJsonContext.Default.HelloResult, ct);
         if (hello is not null && hello.ProtocolVersion != ProtocolInfo.Version)
-            ConnectionChanged?.Invoke($"协议不匹配: UI {ProtocolInfo.Version}, daemon {hello.ProtocolVersion}");
+            ConnectionChanged?.Invoke(AppStrings.Current.ProtocolMismatch(ProtocolInfo.Version, hello.ProtocolVersion));
 
         var snap = await RequestAsync(Methods.GetSnapshot, null, AppJsonContext.Default.Snapshot, ct);
         if (snap is not null)
@@ -176,7 +176,7 @@ public sealed class DaemonClient : IDisposable
             _connected = false;
             _gyroSent = false;
             _inputSent = false;
-            ConnectionChanged?.Invoke($"已断开: {_lastError}");
+            ConnectionChanged?.Invoke(AppStrings.Current.DisconnectedWithError(_lastError));
             foreach (var kv in _pending)
                 kv.Value.TrySetException(new InvalidOperationException("Daemon disconnected"));
             _pending.Clear();

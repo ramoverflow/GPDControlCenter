@@ -33,8 +33,8 @@ public partial class SettingsViewModel : PageViewModel
     private DispatcherTimer? _audioTimer;
     private bool _audioPollBusy;
 
-    public override string Title => "设置";
-    public override string Subtitle => "屏幕、音量、诊断、日志与关于";
+    public override string Title => Strings.SettingsTitle;
+    public override string Subtitle => Strings.SettingsSubtitle;
 
     [ObservableProperty] private int _brightnessPercent = 50;
     [ObservableProperty] private bool _brightnessAvailable = true;
@@ -46,7 +46,11 @@ public partial class SettingsViewModel : PageViewModel
     [ObservableProperty] private string _footer = ProtocolInfo.FooterCredit;
     [ObservableProperty] private string _deviceText = "";
     [ObservableProperty] private string _logsText = "";
-    [ObservableProperty] private string _diagnosticsSummary = "尚未运行";
+    [ObservableProperty] private string _diagnosticsSummary = AppStrings.Current.DiagnosticsNotRun;
+    [ObservableProperty] private int _languageIndex;
+
+    private bool? _diagnosticsAllOk;
+    private int _diagnosticsFailedCount;
 
     public bool NotMuted => !Muted;
 
@@ -55,6 +59,16 @@ public partial class SettingsViewModel : PageViewModel
     public SettingsViewModel(DaemonClient client, AudioService audio) : base(client)
     {
         _audio = audio;
+        _languageIndex = (int)AppStrings.Current.Mode;
+    }
+
+    partial void OnLanguageIndexChanged(int value)
+        => AppStrings.Current.SetMode((LanguageMode)value);
+
+    protected override void OnLanguageChanged()
+    {
+        base.OnLanguageChanged();
+        UpdateDiagnosticsSummary();
     }
 
     public override void ApplySnapshot(Snapshot s)
@@ -259,6 +273,16 @@ public partial class SettingsViewModel : PageViewModel
         }
     }
 
+    private void UpdateDiagnosticsSummary()
+    {
+        DiagnosticsSummary = _diagnosticsAllOk switch
+        {
+            null => Strings.DiagnosticsNotRun,
+            true => Strings.DiagnosticsAllOk,
+            false => Strings.DiagnosticsFailed(_diagnosticsFailedCount),
+        };
+    }
+
     [RelayCommand]
     private async Task RunDiagnosticsAsync()
     {
@@ -269,7 +293,9 @@ public partial class SettingsViewModel : PageViewModel
             if (report is not null)
             {
                 foreach (var item in report.Items) Diagnostics.Add(item);
-                DiagnosticsSummary = report.AllOk ? "全部通过" : $"{report.Items.Count(x => !x.Ok)} 项失败";
+                _diagnosticsAllOk = report.AllOk;
+                _diagnosticsFailedCount = report.Items.Count(x => !x.Ok);
+                UpdateDiagnosticsSummary();
             }
         }
         catch (Exception ex)

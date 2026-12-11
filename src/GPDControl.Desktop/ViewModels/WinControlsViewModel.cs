@@ -6,16 +6,35 @@ using GPDControl.Protocol;
 
 namespace GPDControl.Desktop.ViewModels;
 
-public sealed record MouseModeOption(MouseMode Value, string Label);
-public sealed record TriggerOption(TriggerMode Value, string Label);
-public sealed record BackButtonTargetOption(BackButtonTarget Value, string Label);
-public sealed record VibrationOption(VibrationMode Value, string Label);
-public sealed record RgbOption(RgbMode Value, string Label);
+public sealed class MouseModeOption : LocalizedOption<MouseMode>
+{
+    public MouseModeOption(MouseMode value, Func<AppStrings, string> labelFactory) : base(value, labelFactory) { }
+}
+
+public sealed class TriggerOption : LocalizedOption<TriggerMode>
+{
+    public TriggerOption(TriggerMode value, Func<AppStrings, string> labelFactory) : base(value, labelFactory) { }
+}
+
+public sealed class BackButtonTargetOption : LocalizedOption<BackButtonTarget>
+{
+    public BackButtonTargetOption(BackButtonTarget value, Func<AppStrings, string> labelFactory) : base(value, labelFactory) { }
+}
+
+public sealed class VibrationOption : LocalizedOption<VibrationMode>
+{
+    public VibrationOption(VibrationMode value, Func<AppStrings, string> labelFactory) : base(value, labelFactory) { }
+}
+
+public sealed class RgbOption : LocalizedOption<RgbMode>
+{
+    public RgbOption(RgbMode value, Func<AppStrings, string> labelFactory) : base(value, labelFactory) { }
+}
 
 public partial class WinControlsViewModel : PageViewModel
 {
     public override string Title => "WinControls";
-    public override string Subtitle => "GPD 硬件：背键映射、鼠标模式、震动、RGB";
+    public override string Subtitle => Strings.WinControlsSubtitle;
 
     private bool _loaded;
 
@@ -37,7 +56,8 @@ public partial class WinControlsViewModel : PageViewModel
     [ObservableProperty] private int _rgbBrightness = 80;
 
     [ObservableProperty] private string _firmware = "--";
-    [ObservableProperty] private string _statusText = "等待连接";
+    public string FirmwareText => Strings.FirmwareLabel(Firmware);
+    [ObservableProperty] private string _statusText = "";
     [ObservableProperty] private bool _backupAvailable;
     [ObservableProperty] private string _lastError = "";
 
@@ -49,16 +69,16 @@ public partial class WinControlsViewModel : PageViewModel
 
     public IReadOnlyList<MouseModeOption> MouseModes { get; } = new[]
     {
-        new MouseModeOption(MouseMode.Unchanged, "不修改"),
-        new MouseModeOption(MouseMode.Mouse, "GPD 鼠标模式"),
-        new MouseModeOption(MouseMode.Wasd, "游戏 WASD"),
+        new MouseModeOption(MouseMode.Unchanged, s => s.MouseUnchanged),
+        new MouseModeOption(MouseMode.Mouse, s => s.MouseGpd),
+        new MouseModeOption(MouseMode.Wasd, s => s.MouseWasd),
     };
 
     public IReadOnlyList<TriggerOption> Triggers { get; } = new[]
     {
-        new TriggerOption(TriggerMode.Unchanged, "不修改"),
-        new TriggerOption(TriggerMode.Gpd, "GPD（RT 快速鼠标）"),
-        new TriggerOption(TriggerMode.MouseClicks, "鼠标左右键"),
+        new TriggerOption(TriggerMode.Unchanged, s => s.TriggerUnchanged),
+        new TriggerOption(TriggerMode.Gpd, s => s.TriggerGpd),
+        new TriggerOption(TriggerMode.MouseClicks, s => s.TriggerMouseClicks),
     };
 
     public IReadOnlyList<BackButtonTargetOption> L4Targets { get; }
@@ -66,23 +86,26 @@ public partial class WinControlsViewModel : PageViewModel
 
     public IReadOnlyList<VibrationOption> Vibrations { get; } = new[]
     {
-        new VibrationOption(VibrationMode.Off, "关闭"),
-        new VibrationOption(VibrationMode.Medium, "中等"),
-        new VibrationOption(VibrationMode.High, "强"),
+        new VibrationOption(VibrationMode.Off, s => s.VibrationOff),
+        new VibrationOption(VibrationMode.Medium, s => s.VibrationMedium),
+        new VibrationOption(VibrationMode.High, s => s.VibrationHigh),
     };
 
     public IReadOnlyList<RgbOption> RgbModes { get; } = new[]
     {
-        new RgbOption(RgbMode.Off, "关闭"),
-        new RgbOption(RgbMode.Solid, "常亮"),
-        new RgbOption(RgbMode.Pulse, "呼吸"),
-        new RgbOption(RgbMode.Rainbow, "彩虹"),
+        new RgbOption(RgbMode.Off, s => s.RgbOff),
+        new RgbOption(RgbMode.Solid, s => s.RgbSolid),
+        new RgbOption(RgbMode.Pulse, s => s.RgbPulse),
+        new RgbOption(RgbMode.Rainbow, s => s.RgbRainbow),
     };
 
     public BackButtonTarget L4Target => SelectedL4Target?.Value ?? BackButtonTarget.Independent;
     public BackButtonTarget R4Target => SelectedR4Target?.Value ?? BackButtonTarget.Independent;
-    public string L4Summary => $"L4  →  {SelectedL4Target?.Label ?? "独立按键 F20"}";
-    public string R4Summary => $"R4  →  {SelectedR4Target?.Label ?? "独立按键 F21"}";
+    public string L4Summary => Strings.BackButtonSummary("L4", SelectedL4Target?.Label ?? Strings.IndependentF20);
+    public string R4Summary => Strings.BackButtonSummary("R4", SelectedR4Target?.Label ?? Strings.IndependentF21);
+
+    private string? _wcState;
+    private string? _wcLastError;
 
     public WinControlsViewModel(DaemonClient client) : base(client)
     {
@@ -94,32 +117,56 @@ public partial class WinControlsViewModel : PageViewModel
         SelectedR4Target = R4Targets.First(x => x.Value == BackButtonTarget.Independent);
         SelectedVibration = Vibrations[1];
         SelectedRgbMode = RgbModes[0];
+        StatusText = Strings.WaitingConnection;
         Client.PadInputReceived += OnPadInput;
+    }
+
+    protected override void OnLanguageChanged()
+    {
+        base.OnLanguageChanged();
+        OnPropertyChanged(nameof(FirmwareText));
+        OnPropertyChanged(nameof(L4Summary));
+        OnPropertyChanged(nameof(R4Summary));
+        RefreshStatus();
     }
 
     private static IReadOnlyList<BackButtonTargetOption> BuildTargets(bool left) => new[]
     {
-        new BackButtonTargetOption(BackButtonTarget.Unchanged, "不修改"),
-        new BackButtonTargetOption(BackButtonTarget.Independent, left ? "独立按键 F20" : "独立按键 F21"),
-        new BackButtonTargetOption(BackButtonTarget.A, "A"),
-        new BackButtonTargetOption(BackButtonTarget.B, "B"),
-        new BackButtonTargetOption(BackButtonTarget.X, "X"),
-        new BackButtonTargetOption(BackButtonTarget.Y, "Y"),
-        new BackButtonTargetOption(BackButtonTarget.Lb, "LB（左肩键）"),
-        new BackButtonTargetOption(BackButtonTarget.Rb, "RB（右肩键）"),
-        new BackButtonTargetOption(BackButtonTarget.Lt, "LT（左扳机）"),
-        new BackButtonTargetOption(BackButtonTarget.Rt, "RT（右扳机）"),
-        new BackButtonTargetOption(BackButtonTarget.Ls, "L3（左摇杆按下）"),
-        new BackButtonTargetOption(BackButtonTarget.Rs, "R3（右摇杆按下）"),
-        new BackButtonTargetOption(BackButtonTarget.Select, "Back"),
-        new BackButtonTargetOption(BackButtonTarget.Start, "Start"),
-        new BackButtonTargetOption(BackButtonTarget.Guide, "Guide（Xbox 键）"),
-        new BackButtonTargetOption(BackButtonTarget.DpadUp, "D-pad ↑"),
-        new BackButtonTargetOption(BackButtonTarget.DpadDown, "D-pad ↓"),
-        new BackButtonTargetOption(BackButtonTarget.DpadLeft, "D-pad ←"),
-        new BackButtonTargetOption(BackButtonTarget.DpadRight, "D-pad →"),
-        new BackButtonTargetOption(BackButtonTarget.SystemKeys, left ? "系统键 SysRq（兼容）" : "系统键 Pause（兼容）"),
+        new BackButtonTargetOption(BackButtonTarget.Unchanged, s => s.MouseUnchanged),
+        new BackButtonTargetOption(BackButtonTarget.Independent, s => left ? s.IndependentF20 : s.IndependentF21),
+        new BackButtonTargetOption(BackButtonTarget.A, s => "A"),
+        new BackButtonTargetOption(BackButtonTarget.B, s => "B"),
+        new BackButtonTargetOption(BackButtonTarget.X, s => "X"),
+        new BackButtonTargetOption(BackButtonTarget.Y, s => "Y"),
+        new BackButtonTargetOption(BackButtonTarget.Lb, s => s.LbTarget),
+        new BackButtonTargetOption(BackButtonTarget.Rb, s => s.RbTarget),
+        new BackButtonTargetOption(BackButtonTarget.Lt, s => s.LtTarget),
+        new BackButtonTargetOption(BackButtonTarget.Rt, s => s.RtTarget),
+        new BackButtonTargetOption(BackButtonTarget.Ls, s => s.LsTarget),
+        new BackButtonTargetOption(BackButtonTarget.Rs, s => s.RsTarget),
+        new BackButtonTargetOption(BackButtonTarget.Select, s => "Back"),
+        new BackButtonTargetOption(BackButtonTarget.Start, s => "Start"),
+        new BackButtonTargetOption(BackButtonTarget.Guide, s => s.GuideTarget),
+        new BackButtonTargetOption(BackButtonTarget.DpadUp, s => "D-pad ↑"),
+        new BackButtonTargetOption(BackButtonTarget.DpadDown, s => "D-pad ↓"),
+        new BackButtonTargetOption(BackButtonTarget.DpadLeft, s => "D-pad ←"),
+        new BackButtonTargetOption(BackButtonTarget.DpadRight, s => "D-pad →"),
+        new BackButtonTargetOption(BackButtonTarget.SystemKeys, s => left ? s.SysRqTarget : s.PauseTarget),
     };
+
+    private void RefreshStatus()
+    {
+        StatusText = _wcState switch
+        {
+            null => Strings.WaitingConnection,
+            "ready" => Strings.WcReady,
+            "applied" => Strings.WcApplied,
+            "restored" => Strings.WcRestored,
+            "unavailable" => Strings.WcUnavailable,
+            "error" => Strings.ErrorPrefix + _wcLastError,
+            _ => _wcState
+        };
+    }
 
     partial void OnSelectedL4TargetChanged(BackButtonTargetOption? value)
     {
@@ -133,6 +180,7 @@ public partial class WinControlsViewModel : PageViewModel
         OnPropertyChanged(nameof(R4Summary));
     }
 
+    partial void OnFirmwareChanged(string value) => OnPropertyChanged(nameof(FirmwareText));
     partial void OnPadInputLiveChanged(bool value) => OnPropertyChanged(nameof(PadInputIdle));
 
     private void OnPadInput(PadInputState state)
@@ -193,15 +241,9 @@ public partial class WinControlsViewModel : PageViewModel
             L4Down = false;
             R4Down = false;
         }
-        StatusText = s.WinControls.Status switch
-        {
-            "ready" => "就绪",
-            "applied" => "已应用（控制器会短暂重连）",
-            "restored" => "已恢复备份",
-            "unavailable" => "不可用：未找到 WinControls",
-            "error" => $"错误：{s.WinControls.LastError}",
-            _ => s.WinControls.Status
-        };
+        _wcState = s.WinControls.Status;
+        _wcLastError = s.WinControls.LastError;
+        RefreshStatus();
         LastError = s.WinControls.LastError ?? "";
     }
 
@@ -228,7 +270,12 @@ public partial class WinControlsViewModel : PageViewModel
                 RgbBrightness = RgbBrightness
             };
             var state = await Client.SetWinControlsAsync(cfg);
-            if (state is not null) StatusText = state.Status;
+            if (state is not null)
+            {
+                _wcState = state.Status;
+                _wcLastError = state.LastError;
+                RefreshStatus();
+            }
         }
         catch (Exception ex)
         {
@@ -242,7 +289,12 @@ public partial class WinControlsViewModel : PageViewModel
         try
         {
             var state = await Client.ResetWinControlsAsync();
-            if (state is not null) StatusText = state.Status;
+            if (state is not null)
+            {
+                _wcState = state.Status;
+                _wcLastError = state.LastError;
+                RefreshStatus();
+            }
         }
         catch (Exception ex)
         {
