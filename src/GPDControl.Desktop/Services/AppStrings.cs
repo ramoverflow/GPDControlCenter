@@ -459,7 +459,7 @@ public sealed class AppStrings : ObservableObject
     public string Xbox360Mapping => T("Xbox 360 按键映射", "Xbox 360 button mapping");
     public string Live => T("实时", "Live");
     public string PadNotRunning => T("控制器未运行", "Controller not running");
-    public string HighlightHint => T("摇动手柄时示意图会跟随体感姿态转动；按下 L4/R4 后，对应映射的 Xbox 按键和背键标记会在图中高亮，并显示手柄的实时按键状态。", "The diagram tilts with controller motion; pressing L4/R4 highlights the mapped Xbox button and rear-button marker, and live pad input is shown.");
+    public string HighlightHint => T("摇动手柄时示意图会跟随体感姿态转动；左右摇杆会跟随当前摇杆位置移动；按下 L4/R4 后，对应映射的 Xbox 按键和背键标记会在图中高亮，并显示手柄的实时按键状态。", "The diagram tilts with controller motion and the sticks follow live stick positions; pressing L4/R4 highlights the mapped Xbox button and rear-button marker, and live pad input is shown.");
     public string Firmware => T("固件", "Firmware");
     public string Backup => T("备份", "Backup");
     public string Available => T("可用", "Available");

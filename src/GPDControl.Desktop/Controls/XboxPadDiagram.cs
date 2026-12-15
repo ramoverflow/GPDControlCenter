@@ -69,6 +69,18 @@ public sealed class XboxPadDiagram : Control
     public static readonly StyledProperty<Quaternion> OrientationProperty =
         AvaloniaProperty.Register<XboxPadDiagram, Quaternion>(nameof(Orientation), Quaternion.Identity);
 
+    public static readonly StyledProperty<double> LeftStickXProperty =
+        AvaloniaProperty.Register<XboxPadDiagram, double>(nameof(LeftStickX));
+
+    public static readonly StyledProperty<double> LeftStickYProperty =
+        AvaloniaProperty.Register<XboxPadDiagram, double>(nameof(LeftStickY));
+
+    public static readonly StyledProperty<double> RightStickXProperty =
+        AvaloniaProperty.Register<XboxPadDiagram, double>(nameof(RightStickX));
+
+    public static readonly StyledProperty<double> RightStickYProperty =
+        AvaloniaProperty.Register<XboxPadDiagram, double>(nameof(RightStickY));
+
     public BackButtonTarget L4Target
     {
         get => GetValue(L4TargetProperty);
@@ -105,10 +117,35 @@ public sealed class XboxPadDiagram : Control
         set => SetValue(OrientationProperty, value);
     }
 
+    public double LeftStickX
+    {
+        get => GetValue(LeftStickXProperty);
+        set => SetValue(LeftStickXProperty, value);
+    }
+
+    public double LeftStickY
+    {
+        get => GetValue(LeftStickYProperty);
+        set => SetValue(LeftStickYProperty, value);
+    }
+
+    public double RightStickX
+    {
+        get => GetValue(RightStickXProperty);
+        set => SetValue(RightStickXProperty, value);
+    }
+
+    public double RightStickY
+    {
+        get => GetValue(RightStickYProperty);
+        set => SetValue(RightStickYProperty, value);
+    }
+
     static XboxPadDiagram()
     {
         AffectsRender<XboxPadDiagram>(L4TargetProperty, R4TargetProperty, PressedProperty,
-            L4DownProperty, R4DownProperty, OrientationProperty);
+            L4DownProperty, R4DownProperty, OrientationProperty,
+            LeftStickXProperty, LeftStickYProperty, RightStickXProperty, RightStickYProperty);
     }
 
     public override void Render(DrawingContext context)
@@ -155,8 +192,10 @@ public sealed class XboxPadDiagram : Control
         context.DrawEllipse(new SolidColorBrush(Color.FromArgb(90, 0x1A, 0x22, 0x2F)), null,
             new Point(250, 185), 150, 46);
 
-        DrawStick(context, new Point(150, 112), 31, 21, BackButtonTarget.Ls, PadButtons.Ls);
-        DrawStick(context, new Point(300, 185), 31, 21, BackButtonTarget.Rs, PadButtons.Rs);
+        DrawStick(context, new Point(150, 112), 31, 21, BackButtonTarget.Ls, PadButtons.Ls,
+            LeftStickX, LeftStickY);
+        DrawStick(context, new Point(300, 185), 31, 21, BackButtonTarget.Rs, PadButtons.Rs,
+            RightStickX, RightStickY);
         DrawDpad(context, new Point(165, 188));
 
         DrawFaceButton(context, new Point(360, 138), 15, "A", Color.FromRgb(0x5F, 0xBF, 0x4A),
@@ -206,7 +245,7 @@ public sealed class XboxPadDiagram : Control
     }
 
     private void DrawStick(DrawingContext context, Point center, double outer, double inner,
-        BackButtonTarget target, PadButtons pressedFlag)
+        BackButtonTarget target, PadButtons pressedFlag, double x, double y)
     {
         var pressed = IsPressed(pressedFlag);
         if (pressed)
@@ -216,11 +255,24 @@ public sealed class XboxPadDiagram : Control
                 null, center, outer + 7, outer + 7);
         }
         context.DrawEllipse(StickBase, StickPen, center, outer, outer);
+
+        // Map the live normalized stick axes onto the cap's travel inside the
+        // base well; clamp to the unit circle so diagonals stay inside.
+        var sx = Math.Clamp(x, -1, 1);
+        var sy = Math.Clamp(y, -1, 1);
+        var length = Math.Sqrt(sx * sx + sy * sy);
+        if (length > 1)
+        {
+            sx /= length;
+            sy /= length;
+        }
+        var travel = outer - inner + 3;
+        var cap = new Point(center.X + sx * travel, center.Y + sy * travel);
         context.DrawEllipse(pressed ? new SolidColorBrush(Color.FromRgb(0x45, 0x57, 0x72)) : StickCap,
-            StickPen, center, inner, inner);
+            StickPen, cap, inner, inner);
         var crossPen = new Pen(new SolidColorBrush(Color.FromArgb(120, 0xA9, 0xBB, 0xD4)), 1);
-        context.DrawLine(crossPen, new Point(center.X - 8, center.Y), new Point(center.X + 8, center.Y));
-        context.DrawLine(crossPen, new Point(center.X, center.Y - 8), new Point(center.X, center.Y + 8));
+        context.DrawLine(crossPen, new Point(cap.X - 8, cap.Y), new Point(cap.X + 8, cap.Y));
+        context.DrawLine(crossPen, new Point(cap.X, cap.Y - 8), new Point(cap.X, cap.Y + 8));
         DrawEllipseRing(context, center, outer, target);
     }
 

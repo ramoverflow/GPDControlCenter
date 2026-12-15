@@ -342,7 +342,9 @@ cleans the IIO trigger. If a process is SIGKILLed, the next start cleans the sta
   X red, Y green, Z blue.
 - `XboxPadDiagram` applies the same `GyroPreview` quaternion as an orthographic
   2D affine projection (flat card), so the Xbox 360 diagram tilts with the
-  handheld while keeping live button/rear-button highlights.
+  handheld while keeping live button/rear-button highlights. `PadInputState`
+  also carries normalized `LeftStickX/Y` and `RightStickX/Y` (X right, Y down)
+  at 30 Hz; the diagram moves each stick cap inside its base well.
 - The gravity correction must right-multiply the **inverse** body-frame rotation
   (`q * axisAngle(error, -angle)`). Using the positive angle pushes the
   predicted up away from the accelerometer and causes 180° flips/re-seeds.
@@ -438,8 +440,9 @@ Manual checks:
 - [ ] PS4 mode creates `Wireless Controller`, `... Motion Sensors` and
       `... Touchpad`; SDL2/SDL3 report `PS4 Controller` with gyro/accel sensors.
 - [ ] Motion Sensors event produces data; 3D cuboid is stable at rest and rotates.
-- [ ] WinControls Xbox 360 diagram follows controller motion and still highlights
-      live pad buttons and mapped L4/R4 controls.
+- [ ] WinControls Xbox 360 diagram follows controller motion and live left/right
+      stick positions, and still highlights live pad buttons and mapped L4/R4
+      controls.
 - [ ] Switch Pro mode appears as `Nintendo Switch Pro Controller` on Bus 0005;
       SDL3 reports `gyro=1 accel=1` with accel ≈ 9.8 m/s² at rest.
 - [ ] Eden shows exactly one emulated pad while PS4/Xbox/Switch Pro is active;

@@ -68,6 +68,10 @@ public partial class WinControlsViewModel : PageViewModel
     [ObservableProperty] private bool _padInputLive;
     public bool PadInputIdle => !PadInputLive;
     [ObservableProperty] private Quaternion _orientation = Quaternion.Identity;
+    [ObservableProperty] private double _leftStickX;
+    [ObservableProperty] private double _leftStickY;
+    [ObservableProperty] private double _rightStickX;
+    [ObservableProperty] private double _rightStickY;
 
     public IReadOnlyList<MouseModeOption> MouseModes { get; } = new[]
     {
@@ -193,6 +197,10 @@ public partial class WinControlsViewModel : PageViewModel
             PressedButtons = state.Buttons;
             L4Down = state.L4Pressed;
             R4Down = state.R4Pressed;
+            LeftStickX = state.LeftStickX;
+            LeftStickY = state.LeftStickY;
+            RightStickX = state.RightStickX;
+            RightStickY = state.RightStickY;
         });
     }
 
@@ -202,11 +210,17 @@ public partial class WinControlsViewModel : PageViewModel
         Dispatcher.UIThread.Post(() => Orientation = q);
     }
 
-    public override async Task ActivateAsync()
+    private void ResetPadState()
     {
         PressedButtons = PadButtons.None;
         L4Down = false;
         R4Down = false;
+        LeftStickX = LeftStickY = RightStickX = RightStickY = 0;
+    }
+
+    public override async Task ActivateAsync()
+    {
+        ResetPadState();
         Orientation = Quaternion.Identity;
         try { await Client.SubscribeGyroAsync(true); } catch { }
         try { await Client.SubscribePadInputAsync(true); } catch { }
@@ -214,9 +228,7 @@ public partial class WinControlsViewModel : PageViewModel
 
     public override async Task DeactivateAsync()
     {
-        PressedButtons = PadButtons.None;
-        L4Down = false;
-        R4Down = false;
+        ResetPadState();
         try { await Client.SubscribeGyroAsync(false); } catch { }
         try { await Client.SubscribePadInputAsync(false); } catch { }
     }
@@ -247,12 +259,7 @@ public partial class WinControlsViewModel : PageViewModel
         Firmware = s.WinControls.Firmware ?? "--";
         BackupAvailable = s.WinControls.BackupAvailable;
         PadInputLive = s.Controller.State == "running";
-        if (!PadInputLive)
-        {
-            PressedButtons = PadButtons.None;
-            L4Down = false;
-            R4Down = false;
-        }
+        if (!PadInputLive) ResetPadState();
         _wcState = s.WinControls.Status;
         _wcLastError = s.WinControls.LastError;
         RefreshStatus();

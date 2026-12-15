@@ -30,9 +30,9 @@ cluster:
   neutral EC trigger and grabs the vendor keyboard interface, so trigger keys
   never reach the desktop and the mapped button stays held instead of pulsing
   or toggling firmware hotkeys. The UI shows a live Xbox 360 diagram that
-  follows the controller's gyro orientation and highlights the mapped button
-  when a rear button is pressed. The original EC configuration is backed up
-  before the first write.
+  follows the controller's gyro orientation and live left/right stick
+  positions, and highlights the mapped button when a rear button is pressed.
+  The original EC configuration is backed up before the first write.
 - **Monitoring** — CPU/GPU temperature, usage, clocks, package power, fan RPM,
   battery, VRAM.
 - **Screen brightness** — direct `amdgpu_bl1` control.

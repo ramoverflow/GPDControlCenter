@@ -493,6 +493,11 @@ public sealed class PadInputState
     public PadButtons Buttons { get; set; }
     public bool L4Pressed { get; set; }
     public bool R4Pressed { get; set; }
+    // Normalized -1..1 stick axes (X right, Y down).
+    public double LeftStickX { get; set; }
+    public double LeftStickY { get; set; }
+    public double RightStickX { get; set; }
+    public double RightStickY { get; set; }
 }
 
 public sealed class GyroPreview

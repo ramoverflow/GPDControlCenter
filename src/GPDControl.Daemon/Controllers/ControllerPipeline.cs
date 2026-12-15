@@ -31,6 +31,10 @@ public sealed class ControllerPipeline : IDisposable
     private PadButtons _lastPadButtons;
     private bool _lastL4Pressed;
     private bool _lastR4Pressed;
+    private float _lastLeftX;
+    private float _lastLeftY;
+    private float _lastRightX;
+    private float _lastRightY;
     private bool _padInputPublished;
     private long _backLLastEventTicks;
     private long _backRLastEventTicks;
@@ -408,19 +412,34 @@ public sealed class ControllerPipeline : IDisposable
         if (state.HatX < -0.5f) buttons |= PadButtons.DpadLeft;
         if (state.HatX > 0.5f) buttons |= PadButtons.DpadRight;
 
+        var leftX = MathF.Round(Math.Clamp(state.LsX, -1f, 1f), 3);
+        var leftY = MathF.Round(Math.Clamp(state.LsY, -1f, 1f), 3);
+        var rightX = MathF.Round(Math.Clamp(state.RsX, -1f, 1f), 3);
+        var rightY = MathF.Round(Math.Clamp(state.RsY, -1f, 1f), 3);
+
         if (_padInputPublished && buttons == _lastPadButtons &&
-            state.ExtraL1 == _lastL4Pressed && state.ExtraR1 == _lastR4Pressed)
+            state.ExtraL1 == _lastL4Pressed && state.ExtraR1 == _lastR4Pressed &&
+            leftX == _lastLeftX && leftY == _lastLeftY &&
+            rightX == _lastRightX && rightY == _lastRightY)
             return;
         _padInputPublished = true;
         _lastPadButtons = buttons;
         _lastL4Pressed = state.ExtraL1;
         _lastR4Pressed = state.ExtraR1;
+        _lastLeftX = leftX;
+        _lastLeftY = leftY;
+        _lastRightX = rightX;
+        _lastRightY = rightY;
         _hub.SetPadInput(new PadInputState
         {
             TimestampMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
             Buttons = buttons,
             L4Pressed = state.ExtraL1,
-            R4Pressed = state.ExtraR1
+            R4Pressed = state.ExtraR1,
+            LeftStickX = leftX,
+            LeftStickY = leftY,
+            RightStickX = rightX,
+            RightStickY = rightY
         });
     }
 
@@ -773,6 +792,7 @@ public sealed class ControllerPipeline : IDisposable
             _lastPadButtons = PadButtons.None;
             _lastL4Pressed = false;
             _lastR4Pressed = false;
+            _lastLeftX = _lastLeftY = _lastRightX = _lastRightY = 0;
             _backLKeyDown = false;
             _backRKeyDown = false;
             _hub.SetPadInput(new PadInputState());
