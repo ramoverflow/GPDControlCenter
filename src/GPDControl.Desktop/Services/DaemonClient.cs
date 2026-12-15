@@ -237,6 +237,10 @@ public sealed class DaemonClient : IDisposable
     public Task<WinControlsState?> SetWinControlsAsync(WinControlsConfig cfg, CancellationToken ct = default)
         => RequestWithParamsAsync(Methods.SetWinControls, cfg, AppJsonContext.Default.WinControlsConfig, AppJsonContext.Default.WinControlsState, ct);
 
+    public Task<bool> PreviewVibrationAsync(int strength, int durationMs = 350, CancellationToken ct = default)
+        => RequestWithParamsAsync(Methods.PreviewVibration, new VibrationPreviewRequest { Strength = strength, DurationMs = durationMs },
+            AppJsonContext.Default.VibrationPreviewRequest, AppJsonContext.Default.Boolean, ct);
+
     public Task<BrightnessState?> SetBrightnessAsync(int percent, CancellationToken ct = default)
         => RequestWithParamsAsync(Methods.SetBrightness, new BrightnessRequest { Percent = percent }, AppJsonContext.Default.BrightnessRequest, AppJsonContext.Default.BrightnessState, ct);
 

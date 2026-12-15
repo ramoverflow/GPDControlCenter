@@ -261,9 +261,8 @@ public sealed class AppStrings : ObservableObject
         OnPropertyChanged(nameof(TriggerUnchanged));
         OnPropertyChanged(nameof(TriggerGpd));
         OnPropertyChanged(nameof(TriggerMouseClicks));
-        OnPropertyChanged(nameof(VibrationOff));
-        OnPropertyChanged(nameof(VibrationMedium));
-        OnPropertyChanged(nameof(VibrationHigh));
+        OnPropertyChanged(nameof(TestVibration));
+        OnPropertyChanged(nameof(VibrationPreviewHint));
         OnPropertyChanged(nameof(RgbOff));
         OnPropertyChanged(nameof(RgbSolid));
         OnPropertyChanged(nameof(RgbPulse));
@@ -466,6 +465,8 @@ public sealed class AppStrings : ObservableObject
     public string BackButtonMapping => T("L4 / R4 背键映射", "L4 / R4 rear button mapping");
     public string BackButtonHint => T("支持映射为 A/B/X/Y、肩键、扳机、L3/R3、Back/Start/Guide 和方向键。映射由守护进程合成，使用内部触发键并独占厂商键盘接口，不会向桌面发送按键；按住背键时目标按键保持按下。应用后控制器会重启约 1–2 秒。", "Can be mapped to A/B/X/Y, shoulders, triggers, L3/R3, Back/Start/Guide and the D-pad. The daemon synthesizes the target using an internal trigger and an exclusive grab of the vendor keyboard interface, so no keys reach the desktop; the target stays held while the rear button is held. The controller restarts for about 1–2 seconds after applying.");
     public string VibrationStrength => T("震动强度", "Vibration strength");
+    public string TestVibration => T("测试震动", "Test vibration");
+    public string VibrationPreviewHint => T("拖动滑块会短震预览当前强度；点击按钮可重复测试。", "Dragging the slider briefly vibrates at the selected strength; click the button to test again.");
     public string CustomDeadzones => T("设置自定义摇杆死区", "Set custom stick deadzones");
     public string LeftCenter => T("左中心", "Left center");
     public string LeftBoundary => T("左边界", "Left boundary");
@@ -490,9 +491,6 @@ public sealed class AppStrings : ObservableObject
     public string TriggerUnchanged => T("不修改", "Unchanged");
     public string TriggerGpd => T("GPD（RT 快速鼠标）", "GPD (RT fast mouse)");
     public string TriggerMouseClicks => T("鼠标左右键", "Mouse buttons");
-    public string VibrationOff => T("关闭", "Off");
-    public string VibrationMedium => T("中等", "Medium");
-    public string VibrationHigh => T("强", "High");
     public string RgbOff => T("关闭", "Off");
     public string RgbSolid => T("常亮", "Solid");
     public string RgbPulse => T("呼吸", "Pulse");

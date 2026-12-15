@@ -86,8 +86,8 @@ Supported:
   the SDL sensor API.
 - TDP via ALIB/acpi_call.
 - gpdfan fan curves (Auto / Manual / Full).
-- WinControls v1 (mouse mode, triggers, L4/R4 gamepad mapping, vibration,
-  deadzones).
+- WinControls v1 (mouse mode, triggers, L4/R4 gamepad mapping, vibration
+  strength slider with preview, deadzones).
 - CPU/GPU/fan/battery monitoring.
 - Screen brightness.
 - PipeWire volume via `wpctl` from the UI.
@@ -152,6 +152,8 @@ Explicitly out of scope:
 - `src/GPDControl.Daemon/TdpService.cs` — ALIB writes/AC/resume reapply.
 - `src/GPDControl.Daemon/FanService.cs` — gpdfan curves/safety.
 - `src/GPDControl.Daemon/WinControlsService.cs` — EC config read/write/backup.
+- `src/GPDControl.Daemon/VibrationPreviewService.cs` — short physical rumble
+  preview for the vibration strength slider.
 - `src/GPDControl.Daemon/MonitoringService.cs` — hwmon/RAPL/amdgpu/battery.
 - `src/GPDControl.Desktop/Controls/GyroCuboid.cs` — software 3D preview.
 - `src/GPDControl.Desktop/Controls/XboxPadDiagram.cs` — Xbox 360 mapping
@@ -311,19 +313,29 @@ cleans the IIO trigger. If a process is SIGKILLed, the next start cleans the sta
    at daemon startup, compares the rear-button slots with the saved config and
    rewrites the expected triggers if Windows WinControls or another tool left a
    different mapping. The diagnose path must not call the reconcile writer.
-8. Screen brightness: use the `brightness` value for UI percentage, not
+8. WinControls vibration strength is a 0-100% slider stored as
+   `VibrationStrength` (config schema 3; legacy `Off`/`Medium`/`High` migrates
+   to 0/50/100). Hardware byte 66 is kept at maximum gain (2) and the daemon
+   scales physical `FF_RUMBLE` strong/weak amplitudes in software
+   (`ControllerPipeline.HandleRumble`). Moving the slider schedules a debounced
+   `previewVibration` RPC that opens the physical gamepad separately and plays a
+   short scaled rumble; `WinControlsService.ReconcileVibrationGain` restores
+   byte 66 at daemon startup if an older config left a lower preset. Do not
+   write the hardware preset per slider movement (it commits the EC and
+   restarts the controller).
+9. Screen brightness: use the `brightness` value for UI percentage, not
    `actual_brightness` (the driver applies a non-linear curve).
-9. `/tmp` must be `1777`. Do not chmod `/usr`; `/usr/bin` and `/usr/lib` are
+10. `/tmp` must be `1777`. Do not chmod `/usr`; `/usr/bin` and `/usr/lib` are
    `0555` by Fedora policy. The earlier app-launch failure was caused by `/tmp`
    being `770 root:root`.
-10. UI socket access requires `gpdcc` group membership. After `usermod`, the
+11. UI socket access requires `gpdcc` group membership. After `usermod`, the
     current GNOME session is not updated; log out/in or reboot. For development,
     launch with `sg gpdcc -c /usr/bin/gpd-control-center`.
-11. `/dev` must stay `0755 root:root`. Never chmod `/dev`, even for a single
+12. `/dev` must stay `0755 root:root`. Never chmod `/dev`, even for a single
     hidraw test. Changing it to `0666` removes the execute bit and breaks every
     path lookup under `/dev`; the daemon, shell spawns and login can all fail.
     Use the packaged udev rules or `sg gpdcc` for device access instead.
-12. If gyro/accel are exactly zero after repeated controller pipeline restarts,
+13. If gyro/accel are exactly zero after repeated controller pipeline restarts,
     check `dmesg` for `bmi270_trigger_handler` / `__i2c_transfer` warnings. The
     BMI270 IRQ path can wedge after aggressive trigger teardown. Stop the
     daemon, `modprobe -r bmi270_i2c bmi270_core`, `modprobe bmi270_i2c`, then
@@ -500,6 +512,8 @@ Manual checks:
 - [ ] Touchpad remains usable in Desktop mode.
 - [ ] TDP 15/28 W applies; no repeated reapply in journal.
 - [ ] Fan Auto → Manual → Full → Auto; stop daemon restores auto.
+- [ ] WinControls vibration slider previews on change and test button; apply
+      persists 0-100% and game rumble scales accordingly.
 - [ ] WinControls apply/restore survives controller re-enumeration.
 - [ ] Brightness and volume sliders work from Settings.
 - [ ] Xbox mode creates a virtual pad and can revert to PS4.

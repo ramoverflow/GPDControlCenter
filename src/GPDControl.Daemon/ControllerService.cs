@@ -14,6 +14,7 @@ public sealed class ControllerService
     private readonly CancellationToken _ct;
     public GyroState Gyro { get; } = new();
     private CancellationTokenSource? _current;
+    private readonly VibrationPreviewService _vibrationPreview = new();
     private EvdevDevice? _disabledBackSuppressor;
     private ControllerStatus _status = new() { State = "starting" };
 
@@ -122,9 +123,13 @@ public sealed class ControllerService
         try { _current?.Cancel(); } catch { }
     }
 
+    public bool PreviewVibration(int strength, int durationMs = 350)
+        => _vibrationPreview.Preview(strength, durationMs);
+
     public void Stop()
     {
         try { _current?.Cancel(); } catch { }
+        _vibrationPreview.Dispose();
     }
 
     private void SetStatus(ControllerStatus s)

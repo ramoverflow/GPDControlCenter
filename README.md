@@ -24,7 +24,8 @@ cluster:
 - **Gyro preview / axis mapping** — live 3D cuboid with X/Y/Z axes, driven by
   the real IMU. Each gyro axis can select its source X/Y/Z and be inverted; this
   applies to both the PS4 report and the preview.
-- **WinControls** — mouse mode, trigger mapping, vibration, deadzones. L4/R4
+- **WinControls** — mouse mode, trigger mapping, vibration strength slider
+  (0-100%, with live vibration preview while adjusting), deadzones. L4/R4
   can be mapped to any Xbox 360 button (A/B/X/Y, LB/RB, LT/RT, L3/R3,
   Back/Start/Guide, D-pad). The daemon synthesizes the mapped button from a
   neutral EC trigger and grabs the vendor keyboard interface, so trigger keys
@@ -143,6 +144,11 @@ monitoring threads each use well below 1 % of a core.
   WinControls or another tool left a different mapping behind. Gamepad mappings
   use RightCtrl/RightShift as internal triggers and grab the vendor keyboard
   interface, so the triggers do not reach the desktop.
+- Vibration strength is stored as a 0-100% value and previewed through a short
+  physical rumble when the slider changes (or with the test button). The EC
+  vibration gain is kept at maximum and the daemon scales the physical rumble
+  amplitude in software, so both previews and in-game passthrough respond to
+  fine-grained strength changes without committing the EC on every slider move.
 - Fan control restores the firmware automatic mode when the daemon stops.
 - `acpi_call`, `iio-trig-hrtimer` and `gpd_fan` kernel modules are required.
   They are expected to be provided by the distribution or DKMS; they are not

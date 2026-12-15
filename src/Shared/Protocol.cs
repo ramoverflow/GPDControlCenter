@@ -22,6 +22,7 @@ public static class Methods
     public const string SetFan = "setFan";
     public const string SetController = "setController";
     public const string SetWinControls = "setWinControls";
+    public const string PreviewVibration = "previewVibration";
     public const string SetBrightness = "setBrightness";
     public const string GetLogs = "getLogs";
     public const string RunDiagnostics = "runDiagnostics";
@@ -330,7 +331,9 @@ public sealed class WinControlsConfig
     public L4R4Mode L4R4 { get; set; } = L4R4Mode.Unchanged;
     public BackButtonTarget L4Target { get; set; } = BackButtonTarget.Independent;
     public BackButtonTarget R4Target { get; set; } = BackButtonTarget.Independent;
-    public VibrationMode Vibration { get; set; } = VibrationMode.Medium;
+    // Legacy schema <= 2 preset; ConfigStore migrates it into VibrationStrength.
+    public VibrationMode? Vibration { get; set; }
+    public int VibrationStrength { get; set; } = 50;
     public bool CustomDeadzones { get; set; }
     public int LeftCenter { get; set; }
     public int LeftBoundary { get; set; }
@@ -467,6 +470,12 @@ public sealed class BrightnessRequest
     public int Percent { get; set; }
 }
 
+public sealed class VibrationPreviewRequest
+{
+    public int Strength { get; set; } = 50;
+    public int DurationMs { get; set; } = 350;
+}
+
 public sealed class SubscribeRequest
 {
     public bool Metrics { get; set; } = true;
@@ -563,6 +572,7 @@ public sealed class ToastDto
 [JsonSerializable(typeof(DiagnosticItem))]
 [JsonSerializable(typeof(DiagnosticsReport))]
 [JsonSerializable(typeof(BrightnessRequest))]
+[JsonSerializable(typeof(VibrationPreviewRequest))]
 [JsonSerializable(typeof(SubscribeRequest))]
 [JsonSerializable(typeof(SubscribeGyroRequest))]
 [JsonSerializable(typeof(SubscribeInputRequest))]

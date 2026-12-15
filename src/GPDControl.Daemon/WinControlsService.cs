@@ -182,6 +182,31 @@ public sealed class WinControlsService
         }
     }
 
+    /// <summary>
+    /// The slider enforces 0-100% in software, so the EC vibration gain must
+    /// stay at maximum. Older configs wrote Off/Medium/High presets to byte 66;
+    /// bring the device back to maximum gain once at startup without touching
+    /// the diagnose path.
+    /// </summary>
+    public void ReconcileVibrationGain()
+    {
+        try
+        {
+            if (!_hub.Device.Supported) return;
+            var wc = _config.Snapshot().WinControls;
+            if (wc is null) return;
+            var read = ReadFromDevice();
+            if (read is null) return;
+            if (read.Value.Cfg[66] == 2) return;
+            Logger.Info("WinControls: vibration gain differs from software-controlled maximum; restoring config.");
+            Apply(wc);
+        }
+        catch (Exception ex)
+        {
+            Logger.Warn($"WinControls vibration reconcile failed: {ex.Message}");
+        }
+    }
+
     private static bool BackButtonsDiffer(byte[] cfg, WinControlsConfig wc) =>
         BackButtonDiffers(cfg, left: true, wc.L4Target, wc) ||
         BackButtonDiffers(cfg, left: false, wc.R4Target, wc);
@@ -238,13 +263,11 @@ public sealed class WinControlsService
                 ApplyBackButton(next, left: false, cfg.R4Target, cfg);
                 Logger.Info($"WinControls: back buttons L4={cfg.L4Target}, R4={cfg.R4Target}.");
 
-                next[66] = cfg.Vibration switch
-                {
-                    VibrationMode.Off => (byte)0,
-                    VibrationMode.Medium => (byte)1,
-                    VibrationMode.High => (byte)2,
-                    _ => (byte)1
-                };
+                // Keep the EC vibration gain at maximum and enforce the
+                // 0-100% strength in software. This lets the slider preview
+                // and in-game rumble share the same fine-grained amplitude
+                // without writing/restarting the EC on every slider move.
+                next[66] = 2;
                 next[67] = 0;
 
                 if (cfg.CustomDeadzones)

@@ -200,6 +200,13 @@ public sealed class IpcServer
                 return ToElement(state, AppJsonContext.Default.WinControlsState);
             }
 
+            case Methods.PreviewVibration:
+            {
+                var p = Deserialize<VibrationPreviewRequest>(req, AppJsonContext.Default.VibrationPreviewRequest);
+                var started = await Task.Run(() => _controller.PreviewVibration(p.Strength, p.DurationMs), _ct);
+                return ToElement(started, AppJsonContext.Default.Boolean);
+            }
+
             case Methods.SetBrightness:
             {
                 var p = Deserialize<BrightnessRequest>(req, AppJsonContext.Default.BrightnessRequest);

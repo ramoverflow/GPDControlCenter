@@ -22,11 +22,6 @@ public sealed class BackButtonTargetOption : LocalizedOption<BackButtonTarget>
     public BackButtonTargetOption(BackButtonTarget value, Func<AppStrings, string> labelFactory) : base(value, labelFactory) { }
 }
 
-public sealed class VibrationOption : LocalizedOption<VibrationMode>
-{
-    public VibrationOption(VibrationMode value, Func<AppStrings, string> labelFactory) : base(value, labelFactory) { }
-}
-
 public sealed class RgbOption : LocalizedOption<RgbMode>
 {
     public RgbOption(RgbMode value, Func<AppStrings, string> labelFactory) : base(value, labelFactory) { }
@@ -43,7 +38,7 @@ public partial class WinControlsViewModel : PageViewModel
     [ObservableProperty] private TriggerOption? _selectedTrigger;
     [ObservableProperty] private BackButtonTargetOption? _selectedL4Target;
     [ObservableProperty] private BackButtonTargetOption? _selectedR4Target;
-    [ObservableProperty] private VibrationOption? _selectedVibration;
+    [ObservableProperty] private int _vibrationStrength = 50;
     [ObservableProperty] private bool _customDeadzones;
     [ObservableProperty] private int _leftCenter;
     [ObservableProperty] private int _leftBoundary;
@@ -90,13 +85,6 @@ public partial class WinControlsViewModel : PageViewModel
     public IReadOnlyList<BackButtonTargetOption> L4Targets { get; }
     public IReadOnlyList<BackButtonTargetOption> R4Targets { get; }
 
-    public IReadOnlyList<VibrationOption> Vibrations { get; } = new[]
-    {
-        new VibrationOption(VibrationMode.Off, s => s.VibrationOff),
-        new VibrationOption(VibrationMode.Medium, s => s.VibrationMedium),
-        new VibrationOption(VibrationMode.High, s => s.VibrationHigh),
-    };
-
     public IReadOnlyList<RgbOption> RgbModes { get; } = new[]
     {
         new RgbOption(RgbMode.Off, s => s.RgbOff),
@@ -112,6 +100,7 @@ public partial class WinControlsViewModel : PageViewModel
 
     private string? _wcState;
     private string? _wcLastError;
+    private CancellationTokenSource? _previewCts;
 
     public WinControlsViewModel(DaemonClient client) : base(client)
     {
@@ -121,7 +110,6 @@ public partial class WinControlsViewModel : PageViewModel
         SelectedTrigger = Triggers[0];
         SelectedL4Target = L4Targets.First(x => x.Value == BackButtonTarget.Independent);
         SelectedR4Target = R4Targets.First(x => x.Value == BackButtonTarget.Independent);
-        SelectedVibration = Vibrations[1];
         SelectedRgbMode = RgbModes[0];
         StatusText = Strings.WaitingConnection;
         Client.PadInputReceived += OnPadInput;
@@ -190,6 +178,29 @@ public partial class WinControlsViewModel : PageViewModel
     partial void OnFirmwareChanged(string value) => OnPropertyChanged(nameof(FirmwareText));
     partial void OnPadInputLiveChanged(bool value) => OnPropertyChanged(nameof(PadInputIdle));
 
+    partial void OnVibrationStrengthChanged(int value)
+    {
+        // Only preview user-driven slider changes, not snapshot loading.
+        if (_loaded) ScheduleVibrationPreview(value);
+    }
+
+    private void ScheduleVibrationPreview(int strength)
+    {
+        _previewCts?.Cancel();
+        _previewCts?.Dispose();
+        var cts = new CancellationTokenSource();
+        _previewCts = cts;
+        _ = PreviewVibrationDelayedAsync(strength, cts.Token);
+    }
+
+    private async Task PreviewVibrationDelayedAsync(int strength, CancellationToken ct)
+    {
+        try { await Task.Delay(180, ct); }
+        catch (OperationCanceledException) { return; }
+        try { await Client.PreviewVibrationAsync(Math.Clamp(strength, 0, 100), 350, ct); }
+        catch { }
+    }
+
     private void OnPadInput(PadInputState state)
     {
         Dispatcher.UIThread.Post(() =>
@@ -229,6 +240,10 @@ public partial class WinControlsViewModel : PageViewModel
     public override async Task DeactivateAsync()
     {
         ResetPadState();
+        _previewCts?.Cancel();
+        _previewCts?.Dispose();
+        _previewCts = null;
+        try { await Client.PreviewVibrationAsync(0, 50); } catch { }
         try { await Client.SubscribeGyroAsync(false); } catch { }
         try { await Client.SubscribePadInputAsync(false); } catch { }
     }
@@ -242,7 +257,7 @@ public partial class WinControlsViewModel : PageViewModel
             SelectedTrigger = Triggers.FirstOrDefault(x => x.Value == c.Triggers) ?? Triggers[0];
             SelectedL4Target = L4Targets.FirstOrDefault(x => x.Value == c.L4Target) ?? L4Targets[0];
             SelectedR4Target = R4Targets.FirstOrDefault(x => x.Value == c.R4Target) ?? R4Targets[0];
-            SelectedVibration = Vibrations.FirstOrDefault(x => x.Value == c.Vibration) ?? Vibrations[1];
+            VibrationStrength = Math.Clamp(c.VibrationStrength, 0, 100);
             CustomDeadzones = c.CustomDeadzones;
             LeftCenter = c.LeftCenter;
             LeftBoundary = c.LeftBoundary;
@@ -278,7 +293,7 @@ public partial class WinControlsViewModel : PageViewModel
                 L4Target = SelectedL4Target?.Value ?? BackButtonTarget.Independent,
                 R4Target = SelectedR4Target?.Value ?? BackButtonTarget.Independent,
                 L4R4 = L4R4Mode.Unchanged,
-                Vibration = SelectedVibration?.Value ?? VibrationMode.Medium,
+                VibrationStrength = Math.Clamp(VibrationStrength, 0, 100),
                 CustomDeadzones = CustomDeadzones,
                 LeftCenter = LeftCenter,
                 LeftBoundary = LeftBoundary,
@@ -300,6 +315,16 @@ public partial class WinControlsViewModel : PageViewModel
         {
             LastError = ex.Message;
         }
+    }
+
+    [RelayCommand]
+    private async Task TestVibrationAsync()
+    {
+        _previewCts?.Cancel();
+        _previewCts?.Dispose();
+        _previewCts = null;
+        try { await Client.PreviewVibrationAsync(Math.Clamp(VibrationStrength, 0, 100), 400); }
+        catch (Exception ex) { LastError = ex.Message; }
     }
 
     [RelayCommand]

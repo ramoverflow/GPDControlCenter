@@ -498,19 +498,39 @@ public sealed class ControllerPipeline : IDisposable
     private void ProcessOutputReport(byte[] data)
     {
         if (_gamepad is null) return;
-        Ds4.ProcessOutputReport(data, (strong, weak) => _gamepad.UploadRumble(strong, weak));
+        Ds4.ProcessOutputReport(data, HandleRumble);
     }
 
     private void ProcessSwitchOutput(byte[] data)
     {
         if (_uhid is null || _switchMac is null) return;
         SwitchPro.ProcessOutputReport(data,
-            (strong, weak) => _gamepad?.UploadRumble(strong, weak),
+            HandleRumble,
             (command, request) =>
             {
                 _uhid.SendInput(SwitchPro.BuildSubcommandReply(
                     command, request, _state, (byte)_sequence++, _switchMac));
             });
+    }
+
+    /// <summary>
+    /// The EC vibration gain is kept at maximum; the WinControls slider scales
+    /// the physical gamepad rumble amplitude in software. This is used for
+    /// both game rumble passthrough and slider previews.
+    /// </summary>
+    private void HandleRumble(ushort strong, ushort weak)
+    {
+        if (_gamepad is null) return;
+        var strength = Math.Clamp(_winControls.VibrationStrength, 0, 100);
+        if (strength == 0 || (strong == 0 && weak == 0))
+        {
+            _gamepad.StopRumble();
+            return;
+        }
+        var scale = strength / 100.0;
+        var scaledStrong = (ushort)Math.Clamp((int)Math.Round(strong * scale), 0, ushort.MaxValue);
+        var scaledWeak = (ushort)Math.Clamp((int)Math.Round(weak * scale), 0, ushort.MaxValue);
+        _gamepad.UploadRumble(scaledStrong, scaledWeak);
     }
 
     private void ProcessImu()
@@ -690,7 +710,7 @@ public sealed class ControllerPipeline : IDisposable
         return Math.Clamp((value - min) / (float)(max - min), 0, 1);
     }
 
-    private static string? FindGamepad()
+    internal static string? FindGamepad()
     {
         foreach (var d in Sysfs.InputDevices())
             if (d.Vendor == 0x045E && d.Product == 0x028E) return d.Event;

@@ -95,6 +95,7 @@ public static class Program
         var winControls = new WinControlsService(state, config);
         winControls.Initialize();
         winControls.ReconcileBackButtons();
+        winControls.ReconcileVibrationGain();
 
         var tdp = new TdpService(state, config, cts.Token);
         var fan = new FanService(state, config, cts.Token);

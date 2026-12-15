@@ -168,6 +168,19 @@ public sealed class ConfigStore
         c.Controller.GyroAxes.ZSource = Math.Clamp(c.Controller.GyroAxes.ZSource, 0, 2);
 
         c.WinControls ??= new WinControlsConfig();
+        if (schema < 3)
+        {
+            // Schema 2 stored the WinControls vibration preset. Map it to the
+            // 0-100% software strength used by the slider and preview.
+            c.WinControls.VibrationStrength = c.WinControls.Vibration switch
+            {
+                VibrationMode.Off => 0,
+                VibrationMode.High => 100,
+                _ => 50
+            };
+        }
+        c.WinControls.Vibration = null;
+        c.WinControls.VibrationStrength = Math.Clamp(c.WinControls.VibrationStrength, 0, 100);
         if (schema < 2)
         {
             // Schema 1 stored one HHD-style preset for both rear buttons.
@@ -194,6 +207,6 @@ public sealed class ConfigStore
         c.WinControls.RgbBrightness = Math.Clamp(c.WinControls.RgbBrightness, 0, 100);
 
         c.BrightnessPercent = c.BrightnessPercent < 0 ? -1 : Math.Clamp(c.BrightnessPercent, 0, 100);
-        c.Schema = 2;
+        c.Schema = 3;
     }
 }
