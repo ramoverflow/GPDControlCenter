@@ -27,6 +27,18 @@
         </StackPanel>
       </Border>
 
+      <Border Classes="card">
+        <StackPanel Spacing="10">
+          <TextBlock Text="{Binding Strings.WindowStartupTitle}" Classes="h2" />
+          <CheckBox Content="{Binding Strings.CloseToTrayOption}" IsChecked="{Binding CloseToTray, Mode=TwoWay}" />
+          <TextBlock Text="{Binding Strings.CloseToTrayHint}" Classes="muted" TextWrapping="Wrap" />
+          <CheckBox Content="{Binding Strings.AutoStartOption}" IsChecked="{Binding AutoStart, Mode=TwoWay}" />
+          <TextBlock Text="{Binding Strings.AutoStartHint}" Classes="muted" TextWrapping="Wrap" />
+          <TextBlock Text="{Binding StartupError}" Foreground="{StaticResource Warn}" TextWrapping="Wrap"
+                     IsVisible="{Binding HasStartupError}" />
+        </StackPanel>
+      </Border>
+
       <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
         <Border Grid.Column="0" Classes="card">
           <StackPanel Spacing="14">

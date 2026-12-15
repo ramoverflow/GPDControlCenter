@@ -48,9 +48,15 @@ public partial class SettingsViewModel : PageViewModel
     [ObservableProperty] private string _logsText = "";
     [ObservableProperty] private string _diagnosticsSummary = AppStrings.Current.DiagnosticsNotRun;
     [ObservableProperty] private int _languageIndex;
+    [ObservableProperty] private bool _closeToTray;
+    [ObservableProperty] private bool _autoStart;
+    [ObservableProperty] private string _startupError = "";
 
+    private bool _startupInitializing;
     private bool? _diagnosticsAllOk;
     private int _diagnosticsFailedCount;
+
+    public bool HasStartupError => !string.IsNullOrEmpty(StartupError);
 
     public bool NotMuted => !Muted;
 
@@ -60,10 +66,46 @@ public partial class SettingsViewModel : PageViewModel
     {
         _audio = audio;
         _languageIndex = (int)AppStrings.Current.Mode;
+        _startupInitializing = true;
+        try
+        {
+            CloseToTray = UiPreferences.LoadCloseToTray();
+            AutoStart = AutostartService.IsEnabled();
+        }
+        finally
+        {
+            _startupInitializing = false;
+        }
     }
 
     partial void OnLanguageIndexChanged(int value)
         => AppStrings.Current.SetMode((LanguageMode)value);
+
+    partial void OnCloseToTrayChanged(bool value)
+    {
+        if (_startupInitializing) return;
+        UiPreferences.SaveCloseToTray(value);
+        StartupError = "";
+    }
+
+    partial void OnAutoStartChanged(bool value)
+    {
+        if (_startupInitializing) return;
+        try
+        {
+            AutostartService.SetEnabled(value);
+            StartupError = "";
+        }
+        catch (Exception ex)
+        {
+            StartupError = ex.Message;
+            _startupInitializing = true;
+            try { AutoStart = !value; }
+            finally { _startupInitializing = false; }
+        }
+    }
+
+    partial void OnStartupErrorChanged(string value) => OnPropertyChanged(nameof(HasStartupError));
 
     protected override void OnLanguageChanged()
     {

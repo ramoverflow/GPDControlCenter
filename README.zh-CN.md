@@ -31,6 +31,10 @@ GPD Control Center 使用原生 .NET 11 实现，替代厂商工具链：
 - **监控** — CPU/GPU 温度、占用率、频率、封装功耗、风扇转速、电池和显存。
 - **屏幕亮度** — 直接控制 `amdgpu_bl1`。
 - **音量** — 桌面界面通过 PipeWire/WirePlumber 的 `wpctl` 调节。
+- **系统托盘与开机启动** — 关闭窗口时可最小化到系统托盘（可在设置中配置），
+  同时释放窗口资源；双击托盘图标显示或隐藏窗口，右键托盘可显示菜单或退出。
+  可选的开机启动会在 `~/.config/autostart` 中创建用户启动项，并在登录后
+  以托盘模式静默启动。
 
 SteamOS 叠加层、Decky TDP 集成、手柄 QAM 组合键、其他掌机品牌和键盘
 背光控制不在本项目范围内。
@@ -47,7 +51,7 @@ SteamOS 叠加层、Decky TDP 集成、手柄 QAM 组合键、其他掌机品牌
 | WinControls | 设置 |
 | :---: | :---: |
 | ![WinControls](docs/screenshots/wincontrols.png) | ![设置](docs/screenshots/settings.png) |
-| EC 背键映射与实时 Xbox 360 示意图 | 亮度、音量、诊断与日志 |
+| EC 背键映射与实时 Xbox 360 示意图 | 语言、托盘与开机启动、亮度、音量、诊断与日志 |
 
 ## 支持设备
 

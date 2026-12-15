@@ -36,7 +36,7 @@
       <Border Grid.Column="0" Background="{StaticResource Bg1}" BorderBrush="{StaticResource Bg3}" BorderThickness="0,0,1,0" Padding="10,14">
         <StackPanel Spacing="4">
           <TextBlock Text="{Binding Strings.ControlPanel}" Classes="muted" Margin="12,0,0,8" />
-          <ListBox ItemsSource="{Binding NavItems}" SelectedIndex="0"
+          <ListBox ItemsSource="{Binding NavItems}"
                    SelectedItem="{Binding SelectedNavItem}"
                    Background="Transparent"
                    BorderThickness="0">

@@ -6,6 +6,7 @@ namespace GPDControl.Desktop.Services;
 internal sealed class UiPrefs
 {
     public string Language { get; set; } = "auto";
+    public bool CloseToTray { get; set; } = true;
 }
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
@@ -15,10 +16,12 @@ internal partial class UiJsonContext : JsonSerializerContext;
 /// <summary>
 /// UI-local preferences stored at ~/.config/gpd-control-center/ui.json.
 /// All access is best-effort: a broken or unwritable config must never break
-/// the UI, it simply falls back to "auto".
+/// the UI, it simply falls back to defaults.
 /// </summary>
 internal static class UiPreferences
 {
+    private static readonly object Gate = new();
+
     private static readonly string FilePath = Path.Combine(
         HomeDirectory(),
         ".config", "gpd-control-center", "ui.json");
@@ -31,32 +34,62 @@ internal static class UiPreferences
             : profile;
     }
 
-    public static string LoadLanguage()
+    private static UiPrefs LoadUnlocked()
     {
         try
         {
-            if (!File.Exists(FilePath)) return "auto";
-            var prefs = JsonSerializer.Deserialize(File.ReadAllText(FilePath), UiJsonContext.Default.UiPrefs);
-            return prefs?.Language ?? "auto";
+            if (!File.Exists(FilePath)) return new UiPrefs();
+            return JsonSerializer.Deserialize(File.ReadAllText(FilePath), UiJsonContext.Default.UiPrefs)
+                   ?? new UiPrefs();
         }
         catch
         {
-            return "auto";
+            return new UiPrefs();
         }
     }
 
-    public static void SaveLanguage(string value)
+    private static void SaveUnlocked(UiPrefs prefs)
     {
         try
         {
             var dir = Path.GetDirectoryName(FilePath)!;
             Directory.CreateDirectory(dir);
-            var json = JsonSerializer.Serialize(new UiPrefs { Language = value }, UiJsonContext.Default.UiPrefs);
+            var json = JsonSerializer.Serialize(prefs, UiJsonContext.Default.UiPrefs);
             File.WriteAllText(FilePath, json);
         }
         catch
         {
             // Preference writes are best-effort.
+        }
+    }
+
+    public static string LoadLanguage()
+    {
+        lock (Gate) return LoadUnlocked().Language;
+    }
+
+    public static void SaveLanguage(string value)
+    {
+        lock (Gate)
+        {
+            var prefs = LoadUnlocked();
+            prefs.Language = value;
+            SaveUnlocked(prefs);
+        }
+    }
+
+    public static bool LoadCloseToTray()
+    {
+        lock (Gate) return LoadUnlocked().CloseToTray;
+    }
+
+    public static void SaveCloseToTray(bool value)
+    {
+        lock (Gate)
+        {
+            var prefs = LoadUnlocked();
+            prefs.CloseToTray = value;
+            SaveUnlocked(prefs);
         }
     }
 }

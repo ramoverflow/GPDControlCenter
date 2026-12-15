@@ -37,6 +37,11 @@ cluster:
   battery, VRAM.
 - **Screen brightness** — direct `amdgpu_bl1` control.
 - **Volume** — PipeWire/WirePlumber via `wpctl` from the desktop UI.
+- **System tray & autostart** — closing the window can minimize to the system
+  tray (configurable in Settings) while releasing the window resources;
+  double-click the tray icon to show or hide the window and right-click for the
+  menu/quit. Optional login autostart writes a user entry under
+  `~/.config/autostart` and starts hidden in the tray.
 
 SteamOS overlays, Decky TDP integration, gamepad QAM chords, other handheld
 vendors and keyboard backlight control are intentionally out of scope.
@@ -53,7 +58,7 @@ vendors and keyboard backlight control are intentionally out of scope.
 | WinControls | Settings |
 | :---: | :---: |
 | ![WinControls](docs/screenshots/wincontrols.png) | ![Settings](docs/screenshots/settings.png) |
-| EC-backed mouse, trigger, rear-button mapping and live Xbox 360 diagram | Brightness, volume, diagnostics and logs |
+| EC-backed mouse, trigger, rear-button mapping and live Xbox 360 diagram | Language, tray & autostart, brightness, volume, diagnostics and logs |
 
 ## Install
 

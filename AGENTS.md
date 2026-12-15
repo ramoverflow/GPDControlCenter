@@ -127,7 +127,8 @@ Explicitly out of scope:
 | `/var/lib/gpd-control-center/` | wincontrols backup, lock |
 | `/run/gpd-control-center/daemon.sock` | IPC |
 | `/run/gpd-control-center/controller-emulated` | hide physical pad from SDL |
-| `~/.config/gpd-control-center/ui.json` | UI-local preferences (optional) |
+| `~/.config/gpd-control-center/ui.json` | UI-local preferences (language, closeToTray) |
+| `~/.config/autostart/gpd-control-center.desktop` | optional user autostart entry (`--minimized`) |
 
 ## Key code map
 
@@ -157,6 +158,12 @@ Explicitly out of scope:
   diagram with live input highlights and gyro-driven tilt.
 - `src/GPDControl.Desktop/ViewModels/ControllerViewModel.cs` — gyro subscription.
 - `src/GPDControl.Desktop/Services/DaemonClient.cs` — IPC client/reconnect.
+- `src/GPDControl.Desktop/Services/AppShell.cs` — desktop lifetime, tray icon,
+  close-to-tray window lifecycle and page suspend/resume.
+- `src/GPDControl.Desktop/Services/AutostartService.cs` — per-user XDG autostart
+  desktop file management.
+- `src/GPDControl.Desktop/Services/UiPreferences.cs` — `ui.json` language and
+  close-to-tray preferences.
 - `packaging/` — spec, unit, udev, modules-load, desktop/icon, default config.
 - `scripts/build.sh`, `scripts/build-rpm.sh`, `scripts/install-rpm.sh`.
 
@@ -415,7 +422,17 @@ cleans the IIO trigger. If a process is SIGKILLed, the next start cleans the sta
 - Chinese UI; compressed bindings; Fluent theme with dark resources in `App.axaml`.
 - Main window footer must remain exactly `A Product Made By Deepseek+OpenCode`.
 - Pages: 概览 / TDP 与风扇 / 控制器 / WinControls / 设置.
-- Do not add a tray icon, in-app updater, or Steam overlay without explicit user request.
+- System tray (`TrayIcon`, StatusNotifierItem on Linux GNOME with AppIndicator):
+  double-click toggles the window; the tray menu has show/hide and quit.
+  Close-to-tray is configurable in Settings and persisted as `closeToTray` in
+  `ui.json` (default true). Closing to the tray must actually close/destroy the
+  `MainWindow` (release native/GPU resources, clear `desktop.MainWindow`),
+  suspend the active page and recreate the window from the retained view model
+  on show. Do not just `Hide()` the window.
+- Autostart writes `~/.config/autostart/gpd-control-center.desktop` with
+  `Exec=/usr/bin/gpd-control-center --minimized`; `--minimized` starts with only
+  the tray icon and creates the window on demand.
+- Do not add an in-app updater or Steam overlay without explicit user request.
 - Volume uses `wpctl` from the UI (user session), not the root daemon.
 - Brightness goes through daemon IPC.
 
@@ -437,6 +454,14 @@ ls -l /run/gpd-control-center/daemon.sock
 
 Manual checks:
 
+- [ ] Closing the window with close-to-tray enabled removes the window and
+      releases it while the tray icon and daemon connection stay alive;
+      double-clicking the tray icon recreates/hides the window; the tray menu
+      can show/hide and quit; disabling close-to-tray makes Close exit.
+- [ ] Enabling autostart creates
+      `~/.config/autostart/gpd-control-center.desktop`; disabling removes it;
+      `--minimized` launches with no window and shows the window on tray
+      double-click.
 - [ ] PS4 mode creates `Wireless Controller`, `... Motion Sensors` and
       `... Touchpad`; SDL2/SDL3 report `PS4 Controller` with gyro/accel sensors.
 - [ ] Motion Sensors event produces data; 3D cuboid is stable at rest and rotates.

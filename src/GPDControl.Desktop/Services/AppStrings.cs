@@ -297,6 +297,15 @@ public sealed class AppStrings : ObservableObject
         OnPropertyChanged(nameof(AutoOptionLabel));
         OnPropertyChanged(nameof(ChineseOptionLabel));
         OnPropertyChanged(nameof(EnglishOptionLabel));
+        OnPropertyChanged(nameof(WindowStartupTitle));
+        OnPropertyChanged(nameof(CloseToTrayOption));
+        OnPropertyChanged(nameof(CloseToTrayHint));
+        OnPropertyChanged(nameof(AutoStartOption));
+        OnPropertyChanged(nameof(AutoStartHint));
+        OnPropertyChanged(nameof(TrayShowWindow));
+        OnPropertyChanged(nameof(TrayHideWindow));
+        OnPropertyChanged(nameof(TrayExit));
+        OnPropertyChanged(nameof(TrayTooltip));
     }
 
     // Shell / navigation
@@ -498,7 +507,7 @@ public sealed class AppStrings : ObservableObject
 
     // Settings page
     public string SettingsTitle => T("设置", "Settings");
-    public string SettingsSubtitle => T("屏幕亮度、音量、诊断、日志与关于", "Brightness, volume, diagnostics, logs and about");
+    public string SettingsSubtitle => T("语言、窗口与启动、亮度、音量、诊断、日志与关于", "Language, window & startup, brightness, volume, diagnostics, logs and about");
     public string SystemTuning => T("系统调节", "System controls");
     public string ScreenBrightness => T("屏幕亮度", "Screen brightness");
     public string MuteTooltip => T("静音 / 取消静音", "Mute / unmute");
@@ -516,6 +525,15 @@ public sealed class AppStrings : ObservableObject
     public string AutoOptionLabel => T("跟随系统", "Follow system");
     public string ChineseOptionLabel => T("中文", "Chinese");
     public string EnglishOptionLabel => T("English", "English");
+    public string WindowStartupTitle => T("窗口与启动", "Window & startup");
+    public string CloseToTrayOption => T("关闭窗口时最小化到系统托盘", "Minimize to system tray when closing the window");
+    public string CloseToTrayHint => T("启用后关闭窗口会释放窗口资源并驻留系统托盘；双击托盘图标显示或隐藏窗口，右键托盘可显示菜单或退出。关闭此选项后，关闭窗口将直接退出程序。", "When enabled, closing the window releases its resources and keeps the app in the system tray; double-click the tray icon to show or hide the window, or right-click it for the menu and quit. When disabled, closing the window exits the app.");
+    public string AutoStartOption => T("开机自动启动", "Start automatically at login");
+    public string AutoStartHint => T("在 ~/.config/autostart 中创建用户启动项，登录后在系统托盘中静默启动。", "Creates a user autostart entry in ~/.config/autostart and starts hidden in the system tray at login.");
+    public string TrayShowWindow => T("显示窗口", "Show window");
+    public string TrayHideWindow => T("隐藏到系统托盘", "Hide to tray");
+    public string TrayExit => T("退出", "Quit");
+    public string TrayTooltip => "GPD Control Center";
     public string DiagnosticsNotRun => T("尚未运行", "Not run yet");
     public string DiagnosticsAllOk => T("全部通过", "All passed");
     public string DiagnosticsFailed(int count) => IsChinese ? $"{count} 项失败" : $"{count} failed";
