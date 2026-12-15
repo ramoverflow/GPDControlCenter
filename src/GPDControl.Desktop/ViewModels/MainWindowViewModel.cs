@@ -18,7 +18,6 @@ public partial class MainWindowViewModel : ObservableObject
     private readonly NavItem _winControlsNav;
     private readonly NavItem _settingsNav;
     private Snapshot? _snapshot;
-    private bool _pageSuspended;
 
     [ObservableProperty] private PageViewModel _currentPage;
     [ObservableProperty] private NavItem? _selectedNavItem;
@@ -70,22 +69,7 @@ public partial class MainWindowViewModel : ObservableObject
         CurrentPage = value.Page;
         if (_snapshot is not null) value.Page.ApplySnapshot(_snapshot);
         if (!ReferenceEquals(previous, value.Page)) _ = previous.DeactivateAsync();
-        if (!_pageSuspended) _ = value.Page.ActivateAsync();
-    }
-
-    public async Task SuspendAsync()
-    {
-        if (_pageSuspended) return;
-        _pageSuspended = true;
-        try { await CurrentPage.DeactivateAsync(); } catch { }
-    }
-
-    public async Task ResumeAsync()
-    {
-        if (!_pageSuspended) return;
-        _pageSuspended = false;
-        if (_snapshot is not null) CurrentPage.ApplySnapshot(_snapshot);
-        try { await CurrentPage.ActivateAsync(); } catch { }
+        _ = value.Page.ActivateAsync();
     }
 
     private void OnLanguageChanged()

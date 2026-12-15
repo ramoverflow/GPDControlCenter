@@ -38,10 +38,13 @@ cluster:
 - **Screen brightness** — direct `amdgpu_bl1` control.
 - **Volume** — PipeWire/WirePlumber via `wpctl` from the desktop UI.
 - **System tray & autostart** — closing the window can minimize to the system
-  tray (configurable in Settings) while releasing the window resources;
-  double-click the tray icon to show or hide the window and right-click for the
-  menu/quit. Optional login autostart writes a user entry under
-  `~/.config/autostart` and starts hidden in the tray.
+  tray (configurable in Settings). A tiny tray-host process owns the
+  StatusNotifierItem/menu and the Avalonia window runs as a child process;
+  hiding to the tray terminates that child, so window memory and VRAM are
+  released completely (the next show starts a fresh UI process). Double-click
+  the tray icon to show or hide the window and right-click for the menu/quit.
+  Optional login autostart writes a user entry under `~/.config/autostart` and
+  starts hidden in the tray.
 
 SteamOS overlays, Decky TDP integration, gamepad QAM chords, other handheld
 vendors and keyboard backlight control are intentionally out of scope.

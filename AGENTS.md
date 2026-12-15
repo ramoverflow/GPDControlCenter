@@ -127,7 +127,7 @@ Explicitly out of scope:
 | `/var/lib/gpd-control-center/` | wincontrols backup, lock |
 | `/run/gpd-control-center/daemon.sock` | IPC |
 | `/run/gpd-control-center/controller-emulated` | hide physical pad from SDL |
-| `~/.config/gpd-control-center/ui.json` | UI-local preferences (language, closeToTray) |
+| `~/.config/gpd-control-center/ui.json` | UI-local preferences (language, closeToTray, window geometry) |
 | `~/.config/autostart/gpd-control-center.desktop` | optional user autostart entry (`--minimized`) |
 
 ## Key code map
@@ -158,8 +158,13 @@ Explicitly out of scope:
   diagram with live input highlights and gyro-driven tilt.
 - `src/GPDControl.Desktop/ViewModels/ControllerViewModel.cs` — gyro subscription.
 - `src/GPDControl.Desktop/Services/DaemonClient.cs` — IPC client/reconnect.
-- `src/GPDControl.Desktop/Services/AppShell.cs` — desktop lifetime, tray icon,
-  close-to-tray window lifecycle and page suspend/resume.
+- `src/GPDControl.Desktop/Services/AppShell.cs` — UI child process lifetime and
+  close/exit handling.
+- `src/GPDControl.Desktop/Services/TrayHost.cs` — lightweight non-Avalonia tray
+  host, single-instance socket and UI child process supervisor.
+- `src/GPDControl.Desktop/Services/TrayDbusService.cs` — hand-written
+  StatusNotifierItem + com.canonical.dbusmenu DBus service using
+  Tmds.DBus.Protocol (no Avalonia/GPU initialization).
 - `src/GPDControl.Desktop/Services/AutostartService.cs` — per-user XDG autostart
   desktop file management.
 - `src/GPDControl.Desktop/Services/UiPreferences.cs` — `ui.json` language and
@@ -422,13 +427,24 @@ cleans the IIO trigger. If a process is SIGKILLed, the next start cleans the sta
 - Chinese UI; compressed bindings; Fluent theme with dark resources in `App.axaml`.
 - Main window footer must remain exactly `A Product Made By Deepseek+OpenCode`.
 - Pages: 概览 / TDP 与风扇 / 控制器 / WinControls / 设置.
-- System tray (`TrayIcon`, StatusNotifierItem on Linux GNOME with AppIndicator):
-  double-click toggles the window; the tray menu has show/hide and quit.
-  Close-to-tray is configurable in Settings and persisted as `closeToTray` in
-  `ui.json` (default true). Closing to the tray must actually close/destroy the
-  `MainWindow` (release native/GPU resources, clear `desktop.MainWindow`),
-  suspend the active page and recreate the window from the retained view model
-  on show. Do not just `Hide()` the window.
+- System tray is split into two processes so hiding really releases memory and
+  VRAM. The default process (`gpd-control-center`) is a tiny tray host that
+  does NOT initialize Avalonia; it owns the StatusNotifierItem/DBusMenu service
+  via `Tmds.DBus.Protocol` on `org.freedesktop.StatusNotifierItem-<pid>-0`
+  (GNOME AppIndicator double-click calls `Activate` once, so `Activate` toggles
+  the window; single click opens the menu when a menu exists). The UI runs as
+  a child `gpd-control-center --ui --control-stdin`; the host controls it via
+  stdin (`show`/`hide`/`quit`). Hiding/close-to-tray terminates the UI child
+  completely (Avalonia, Skia and GPU contexts die with it), so window memory
+  and VRAM drop to the tray host baseline (no `/dev/dri` fds/mappings). A
+  second launcher connects to the host's `$XDG_RUNTIME_DIR` Unix socket and
+  sends `show` instead of starting a duplicate tray.
+- Close-to-tray is configurable in Settings and persisted as `closeToTray` in
+  `ui.json` (default true). The UI child exits with code 0 when closing should
+  keep the tray host alive, and code 42 when close-to-tray is disabled so the
+  host exits too. Window geometry is saved in `ui.json` by the UI child.
+  Do not reintroduce an in-process Avalonia tray/window-hide path: it retained
+  ~150 MB RSS and ~84 MB VRAM after hiding.
 - Autostart writes `~/.config/autostart/gpd-control-center.desktop` with
   `Exec=/usr/bin/gpd-control-center --minimized`; `--minimized` starts with only
   the tray icon and creates the window on demand.
@@ -454,10 +470,11 @@ ls -l /run/gpd-control-center/daemon.sock
 
 Manual checks:
 
-- [ ] Closing the window with close-to-tray enabled removes the window and
-      releases it while the tray icon and daemon connection stay alive;
-      double-clicking the tray icon recreates/hides the window; the tray menu
-      can show/hide and quit; disabling close-to-tray makes Close exit.
+- [ ] Closing the window with close-to-tray enabled removes the UI child
+      process (window memory and VRAM fully released; tray host has no /dev/dri
+      fds) while the tray icon stays alive; double-clicking the tray icon
+      spawns/hides the UI child; the tray menu can show/hide and quit;
+      disabling close-to-tray makes Close exit both processes.
 - [ ] Enabling autostart creates
       `~/.config/autostart/gpd-control-center.desktop`; disabling removes it;
       `--minimized` launches with no window and shows the window on tray

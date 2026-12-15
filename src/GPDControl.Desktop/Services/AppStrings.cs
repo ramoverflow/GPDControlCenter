@@ -51,6 +51,15 @@ public sealed class AppStrings : ObservableObject
         LanguageChanged?.Invoke();
     }
 
+    /// <summary>
+    /// Re-reads the language preference without writing it back. Used by the
+    /// tray host process so its menu follows changes made by the UI process.
+    /// </summary>
+    public void RefreshFromPreferences()
+    {
+        Apply(ParseMode(UiPreferences.LoadLanguage()));
+    }
+
     private void Apply(LanguageMode mode)
     {
         _mode = mode;
@@ -527,7 +536,7 @@ public sealed class AppStrings : ObservableObject
     public string EnglishOptionLabel => T("English", "English");
     public string WindowStartupTitle => T("窗口与启动", "Window & startup");
     public string CloseToTrayOption => T("关闭窗口时最小化到系统托盘", "Minimize to system tray when closing the window");
-    public string CloseToTrayHint => T("启用后关闭窗口会释放窗口资源并驻留系统托盘；双击托盘图标显示或隐藏窗口，右键托盘可显示菜单或退出。关闭此选项后，关闭窗口将直接退出程序。", "When enabled, closing the window releases its resources and keeps the app in the system tray; double-click the tray icon to show or hide the window, or right-click it for the menu and quit. When disabled, closing the window exits the app.");
+    public string CloseToTrayHint => T("启用后关闭窗口会释放窗口占用的内存和显存并驻留轻量系统托盘；双击托盘图标显示或隐藏窗口，右键托盘可显示菜单或退出。关闭此选项后，关闭窗口将直接退出程序。", "When enabled, closing the window releases its memory and VRAM and keeps only a lightweight system tray process; double-click the tray icon to show or hide the window, or right-click it for the menu and quit. When disabled, closing the window exits the app.");
     public string AutoStartOption => T("开机自动启动", "Start automatically at login");
     public string AutoStartHint => T("在 ~/.config/autostart 中创建用户启动项，登录后在系统托盘中静默启动。", "Creates a user autostart entry in ~/.config/autostart and starts hidden in the system tray at login.");
     public string TrayShowWindow => T("显示窗口", "Show window");

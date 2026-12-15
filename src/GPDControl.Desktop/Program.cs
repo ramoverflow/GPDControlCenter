@@ -8,8 +8,15 @@ namespace GPDControl.Desktop;
 public static class Program
 {
     [STAThread]
-    public static void Main(string[] args)
-        => BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+    public static int Main(string[] args)
+    {
+        if (args.Contains("--ui"))
+        {
+            var lifetimeCode = BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+            return lifetimeCode != 0 ? lifetimeCode : App.ExitCode;
+        }
+        return TrayHost.Run(args);
+    }
 
     public static AppBuilder BuildAvaloniaApp()
         => AppBuilder.Configure<App>()
@@ -19,6 +26,7 @@ public static class Program
 
 public partial class App : Application
 {
+    internal static int ExitCode { get; set; }
     private AppShell? _shell;
 
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
@@ -27,7 +35,7 @@ public partial class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            _shell = new AppShell(this, desktop);
+            _shell = new AppShell(desktop);
             _shell.Start();
         }
         base.OnFrameworkInitializationCompleted();

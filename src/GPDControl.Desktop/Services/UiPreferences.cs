@@ -7,7 +7,12 @@ internal sealed class UiPrefs
 {
     public string Language { get; set; } = "auto";
     public bool CloseToTray { get; set; } = true;
+    public double WindowWidth { get; set; } = 1280;
+    public double WindowHeight { get; set; } = 820;
+    public bool WindowMaximized { get; set; }
 }
+
+internal readonly record struct WindowGeometry(double Width, double Height, bool Maximized);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(UiPrefs))]
@@ -89,6 +94,27 @@ internal static class UiPreferences
         {
             var prefs = LoadUnlocked();
             prefs.CloseToTray = value;
+            SaveUnlocked(prefs);
+        }
+    }
+
+    public static WindowGeometry LoadWindowGeometry()
+    {
+        lock (Gate)
+        {
+            var prefs = LoadUnlocked();
+            return new WindowGeometry(prefs.WindowWidth, prefs.WindowHeight, prefs.WindowMaximized);
+        }
+    }
+
+    public static void SaveWindowGeometry(double width, double height, bool maximized)
+    {
+        lock (Gate)
+        {
+            var prefs = LoadUnlocked();
+            if (width > 0) prefs.WindowWidth = width;
+            if (height > 0) prefs.WindowHeight = height;
+            prefs.WindowMaximized = maximized;
             SaveUnlocked(prefs);
         }
     }
