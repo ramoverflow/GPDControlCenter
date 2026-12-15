@@ -5,7 +5,7 @@ using System.Text;
 
 namespace GPDControl.Daemon.Controllers;
 
-public sealed class ImuSample
+public struct ImuSample
 {
     public double AccelX;
     public double AccelY;
@@ -228,7 +228,7 @@ public sealed class IioImu : IDisposable
 
     public bool Read(out ImuSample sample)
     {
-        sample = new ImuSample();
+        sample = default;
         if (_fd < 0 || _sampleSize <= 0) return false;
         var got = false;
         Span<byte> buf = stackalloc byte[256];

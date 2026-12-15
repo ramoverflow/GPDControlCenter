@@ -152,7 +152,7 @@ public sealed class ControllerPipeline : IDisposable
             if (_imu is not null) ProcessImu();
             UpdateBackButtonLatch();
             var effective = EffectiveState();
-            PublishPadInput(effective);
+            if (_hub.HasInputSubscribers) PublishPadInput(effective);
 
             var now = Stopwatch.GetTimestamp();
             if (now - _lastReportTicks >= reportIntervalTicks)
@@ -202,7 +202,7 @@ public sealed class ControllerPipeline : IDisposable
             _back?.ReadEvents(ProcessBackButton);
             UpdateBackButtonLatch();
             var effective = EffectiveState();
-            PublishPadInput(effective);
+            if (_hub.HasInputSubscribers) PublishPadInput(effective);
             var now = Stopwatch.GetTimestamp();
             if (now - lastUpdate >= interval)
             {
@@ -273,7 +273,7 @@ public sealed class ControllerPipeline : IDisposable
             if (_imu is not null) ProcessImu();
             UpdateBackButtonLatch();
             var effective = EffectiveState();
-            PublishPadInput(effective);
+            if (_hub.HasInputSubscribers) PublishPadInput(effective);
 
             var now = Stopwatch.GetTimestamp();
             if (now - _lastReportTicks >= interval)
@@ -536,6 +536,15 @@ public sealed class ControllerPipeline : IDisposable
     private void ProcessImu()
     {
         if (_imu is null) return;
+        var orientationWanted = _hub.HasGyroSubscribers;
+        if (!orientationWanted && _orientationInitialized)
+        {
+            // No preview subscriber: keep only the raw report state and stop
+            // quaternion integration until a client asks for the preview again.
+            _orientationInitialized = false;
+            _lastImuNs = 0;
+            _lastGyroPublishTicks = 0;
+        }
         while (_imu.Read(out var raw))
         {
             var gx = (float)(-raw.GyroY);
@@ -549,7 +558,7 @@ public sealed class ControllerPipeline : IDisposable
             _state.AccelY = (float)(-raw.AccelZ);
             _state.AccelZ = (float)(-raw.AccelX);
             _state.ImuTimestampNs = raw.TimestampNs;
-            UpdateOrientation(raw.TimestampNs);
+            if (orientationWanted) UpdateOrientation(raw.TimestampNs);
         }
     }
 

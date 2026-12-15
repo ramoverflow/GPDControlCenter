@@ -119,7 +119,8 @@ IMU sampling and the desktop UI connected:
 
 | Metric | Value |
 | --- | ---: |
-| CPU, 60 s average | 3.8 % of one core |
+| CPU, UI connected | ~2.1 % of one core |
+| CPU, hidden in tray (Switch Pro + 800 Hz IMU) | ~1.7 % of one core |
 | Resident memory (RSS) | 17.8 MiB |
 | Proportional memory (PSS) | 15.2 MiB |
 | Memory cgroup (current / peak) | 12.9 / 14.2 MiB |
@@ -131,7 +132,10 @@ IMU sampling and the desktop UI connected:
 RSS and PSS stayed constant across repeated 30 s and 60 s samples, including
 while the 3D gyro preview streamed at 60 Hz. CPU time is dominated by the
 controller thread (IMU sampling plus 100 Hz emulated HID reports); fan, TDP and
-monitoring threads each use well below 1 % of a core.
+monitoring threads each use well below 1 % of a core. When the desktop UI is
+hidden/disconnected, IPC push loops block on subscriber signals and UI-only
+work (monitoring sampling, auto-fan telemetry, pad preview publishing, gyro
+orientation integration) stops; only the controller pipeline keeps running.
 
 ## Notes
 

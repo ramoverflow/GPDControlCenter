@@ -16,6 +16,9 @@ public sealed class StateHub
     private WinControlsState _winControls = new();
     private BrightnessState _brightness = new();
     private PadInputState _padInput = new();
+    private int _monitoringSubscribers;
+    private int _inputSubscribers;
+    private int _gyroSubscribers;
 
     public StateHub(ConfigStore config)
     {
@@ -24,6 +27,16 @@ public sealed class StateHub
     }
 
     public DeviceInfo Device => _device;
+    public bool HasMonitoringSubscribers => Volatile.Read(ref _monitoringSubscribers) > 0;
+    public bool HasInputSubscribers => Volatile.Read(ref _inputSubscribers) > 0;
+    public bool HasGyroSubscribers => Volatile.Read(ref _gyroSubscribers) > 0;
+
+    public void SetSubscriberCounts(int monitoring, int input, int gyro)
+    {
+        Volatile.Write(ref _monitoringSubscribers, monitoring);
+        Volatile.Write(ref _inputSubscribers, input);
+        Volatile.Write(ref _gyroSubscribers, gyro);
+    }
 
     public void SetMetrics(Metrics m) { lock (_gate) _metrics = m; }
     public void SetController(ControllerStatus s) { lock (_gate) _controller = s; }

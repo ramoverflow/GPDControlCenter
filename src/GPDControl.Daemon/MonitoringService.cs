@@ -25,14 +25,27 @@ public sealed class MonitoringService
         Logger.Info("Monitoring service started.");
         while (!_ct.IsCancellationRequested)
         {
-            try
+            if (_hub.HasMonitoringSubscribers)
             {
-                var m = Sample();
-                _hub.SetMetrics(m);
+                try
+                {
+                    var m = Sample();
+                    _hub.SetMetrics(m);
+                }
+                catch (Exception ex)
+                {
+                    Logger.Debug($"Monitoring sample failed: {ex.Message}");
+                }
             }
-            catch (Exception ex)
+            else
             {
-                Logger.Debug($"Monitoring sample failed: {ex.Message}");
+                // No UI is connected; skip all sysfs sampling and reset the
+                // rate baselines so the first sample after reconnect is fresh.
+                _lastCpuTotal = -1;
+                _lastCpuIdle = -1;
+                _lastEnergy = -1;
+                _lastEnergyTs = -1;
+                _lastRaplMax = -1;
             }
             _ct.WaitHandle.WaitOne(1000);
         }

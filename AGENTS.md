@@ -344,6 +344,12 @@ cleans the IIO trigger. If a process is SIGKILLed, the next start cleans the sta
     daemon, `modprobe -r bmi270_i2c bmi270_core`, `modprobe bmi270_i2c`, then
     restart; a reboot also clears it. Do not keep cycling triggers while it is
     wedged.
+14. Daemon work that exists only for the UI must be subscriber-gated.
+    `IpcServer` push loops wait on subscriber semaphores instead of polling
+    when hidden; `StateHub` subscriber counts gate monitoring sysfs sampling,
+    FanService auto-mode telemetry, `PublishPadInput` and gyro orientation
+    integration. Manual/Full fan curves must keep ticking while hidden for
+    thermal safety. Do not reintroduce always-on 30 Hz IPC push loops.
 
 ## Gyro preview
 

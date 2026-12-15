@@ -42,7 +42,15 @@ public sealed class FanService
         SetAuto();
         while (!_ct.IsCancellationRequested)
         {
-            try { Tick(); }
+            try
+            {
+                var cfg = _config.Snapshot().Fan;
+                // Firmware auto needs no software loop except while a UI is
+                // watching fan telemetry. Manual/Full curves always keep
+                // running, including after the window is hidden.
+                if (_hub.HasMonitoringSubscribers || cfg.Mode != FanMode.Auto || _lastMode != FanMode.Auto)
+                    Tick();
+            }
             catch (Exception ex) { Logger.Debug($"Fan tick failed: {ex.Message}"); }
             _ct.WaitHandle.WaitOne(200);
         }

@@ -18,6 +18,9 @@ public sealed class IpcServer
     private readonly CancellationToken _ct;
     private readonly List<Client> _clients = new();
     private readonly object _clientsGate = new();
+    private readonly SemaphoreSlim _stateSignal = new(0, 1);
+    private readonly SemaphoreSlim _inputSignal = new(0, 1);
+    private readonly SemaphoreSlim _gyroSignal = new(0, 1);
     private Socket? _listener;
     private long _lastMetricsPush;
 
@@ -46,6 +49,10 @@ public sealed class IpcServer
         Client[] clients;
         lock (_clientsGate) clients = _clients.ToArray();
         foreach (var c in clients) c.Close();
+        // Wake push loops so they observe cancellation promptly.
+        Signal(_stateSignal);
+        Signal(_inputSignal);
+        Signal(_gyroSignal);
     }
 
     public void Start()
@@ -97,6 +104,7 @@ public sealed class IpcServer
                 var socket = await _listener.AcceptAsync(_ct);
                 var client = new Client(socket);
                 lock (_clientsGate) _clients.Add(client);
+                RefreshSubscriptions();
                 _ = Task.Run(() => HandleClientAsync(client), _ct);
             }
             catch (OperationCanceledException) { break; }
@@ -150,6 +158,7 @@ public sealed class IpcServer
         {
             client.Close();
             lock (_clientsGate) _clients.Remove(client);
+            RefreshSubscriptions();
             Logger.Info("IPC client disconnected.");
         }
     }
@@ -239,23 +248,29 @@ public sealed class IpcServer
             case Methods.Subscribe:
             {
                 var sub = Deserialize<SubscribeRequest>(req, AppJsonContext.Default.SubscribeRequest);
-                client.Metrics = sub.Metrics;
-                client.State = sub.State;
-                client.Input = sub.Input;
+                lock (_clientsGate)
+                {
+                    client.Metrics = sub.Metrics;
+                    client.State = sub.State;
+                    client.Input = sub.Input;
+                }
+                RefreshSubscriptions();
                 return ToElement(true, AppJsonContext.Default.Boolean);
             }
 
             case Methods.SubscribeGyro:
             {
                 var sub = Deserialize<SubscribeGyroRequest>(req, AppJsonContext.Default.SubscribeGyroRequest);
-                client.Gyro = sub.Enabled;
+                lock (_clientsGate) client.Gyro = sub.Enabled;
+                RefreshSubscriptions();
                 return ToElement(true, AppJsonContext.Default.Boolean);
             }
 
             case Methods.SubscribeInput:
             {
                 var sub = Deserialize<SubscribeInputRequest>(req, AppJsonContext.Default.SubscribeInputRequest);
-                client.Input = sub.Enabled;
+                lock (_clientsGate) client.Input = sub.Enabled;
+                RefreshSubscriptions();
                 return ToElement(true, AppJsonContext.Default.Boolean);
             }
 
@@ -273,15 +288,52 @@ public sealed class IpcServer
     private static JsonElement ToElement<T>(T value, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> info)
         => JsonSerializer.SerializeToElement(value, info);
 
+    private void RefreshSubscriptions()
+    {
+        int monitoring = 0, input = 0, gyro = 0;
+        lock (_clientsGate)
+        {
+            foreach (var c in _clients)
+            {
+                if (!c.Connected) continue;
+                if (c.Metrics || c.State) monitoring++;
+                if (c.Input) input++;
+                if (c.Gyro) gyro++;
+            }
+        }
+        var hadGyro = _hub.HasGyroSubscribers;
+        _hub.SetSubscriberCounts(monitoring, input, gyro);
+        if (gyro == 0 && hadGyro)
+            _controller.Gyro.Set(null);
+        if (monitoring > 0) Signal(_stateSignal);
+        if (input > 0) Signal(_inputSignal);
+        if (gyro > 0) Signal(_gyroSignal);
+    }
+
+    private static void Signal(SemaphoreSlim signal)
+    {
+        try { signal.Release(); }
+        catch (SemaphoreFullException) { }
+    }
+
+    private Client[] SubscribedClients(Func<Client, bool> predicate)
+    {
+        lock (_clientsGate) return _clients.Where(c => c.Connected && predicate(c)).ToArray();
+    }
+
     private async Task PushLoopAsync()
     {
         while (!_ct.IsCancellationRequested)
         {
             try
             {
+                if (!_hub.HasMonitoringSubscribers)
+                {
+                    await _stateSignal.WaitAsync(_ct);
+                    continue;
+                }
                 await Task.Delay(1000, _ct);
-                Client[] clients;
-                lock (_clientsGate) clients = _clients.ToArray();
+                var clients = SubscribedClients(c => c.Metrics || c.State);
                 if (clients.Length == 0) continue;
 
                 // Pick up brightness changes made outside the UI (for example
@@ -294,7 +346,6 @@ public sealed class IpcServer
 
                 foreach (var c in clients)
                 {
-                    if (!c.Connected) continue;
                     if (c.Metrics)
                         await c.WriteNotificationAsync(Methods.Metrics, metricsElement);
                     if (c.State)
@@ -316,9 +367,13 @@ public sealed class IpcServer
         {
             try
             {
+                if (!_hub.HasInputSubscribers)
+                {
+                    await _inputSignal.WaitAsync(_ct);
+                    continue;
+                }
                 await Task.Delay(33, _ct);
-                Client[] clients;
-                lock (_clientsGate) clients = _clients.Where(c => c.Input && c.Connected).ToArray();
+                var clients = SubscribedClients(c => c.Input);
                 if (clients.Length == 0) continue;
                 var element = ToElement(_hub.PadInput, AppJsonContext.Default.PadInputState);
                 foreach (var c in clients)
@@ -338,9 +393,13 @@ public sealed class IpcServer
         {
             try
             {
+                if (!_hub.HasGyroSubscribers)
+                {
+                    await _gyroSignal.WaitAsync(_ct);
+                    continue;
+                }
                 await Task.Delay(33, _ct);
-                Client[] clients;
-                lock (_clientsGate) clients = _clients.Where(c => c.Gyro && c.Connected).ToArray();
+                var clients = SubscribedClients(c => c.Gyro);
                 if (clients.Length == 0) continue;
                 var preview = _controller.Gyro.Get();
                 if (preview is null) continue;
