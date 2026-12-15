@@ -153,6 +153,8 @@ Explicitly out of scope:
 - `src/GPDControl.Daemon/WinControlsService.cs` — EC config read/write/backup.
 - `src/GPDControl.Daemon/MonitoringService.cs` — hwmon/RAPL/amdgpu/battery.
 - `src/GPDControl.Desktop/Controls/GyroCuboid.cs` — software 3D preview.
+- `src/GPDControl.Desktop/Controls/XboxPadDiagram.cs` — Xbox 360 mapping
+  diagram with live input highlights and gyro-driven tilt.
 - `src/GPDControl.Desktop/ViewModels/ControllerViewModel.cs` — gyro subscription.
 - `src/GPDControl.Desktop/Services/DaemonClient.cs` — IPC client/reconnect.
 - `packaging/` — spec, unit, udev, modules-load, desktop/icon, default config.
@@ -331,12 +333,16 @@ cleans the IIO trigger. If a process is SIGKILLed, the next start cleans the sta
 - It publishes `GyroPreview` (quaternion + Euler + rates + accel) at ~60 Hz only
   while a client subscribes. Euler extraction follows the System.Numerics
   Y-up `CreateFromYawPitchRoll(yaw, pitch, roll)` convention.
-- UI Controller page subscribes on activation and unsubscribes on deactivation.
-  `DaemonClient` remembers the desired subscription and restores it after a
-  reconnect; requests are serialized so page-switch races cannot leave the
-  preview frozen.
+- UI Controller and WinControls pages subscribe on activation and unsubscribe
+  on deactivation. `DaemonClient` remembers the desired subscription and
+  restores it after a reconnect; requests are serialized so page-switch races
+  cannot leave the preview frozen. Deactivation must request gyro off before
+  any other awaited unsubscribe so a page switch cannot reorder off/on.
 - `GyroCuboid` draws a software-projected rectangular cuboid and X/Y/Z axes:
   X red, Y green, Z blue.
+- `XboxPadDiagram` applies the same `GyroPreview` quaternion as an orthographic
+  2D affine projection (flat card), so the Xbox 360 diagram tilts with the
+  handheld while keeping live button/rear-button highlights.
 - The gravity correction must right-multiply the **inverse** body-frame rotation
   (`q * axisAngle(error, -angle)`). Using the positive angle pushes the
   predicted up away from the accelerometer and causes 180° flips/re-seeds.
@@ -432,6 +438,8 @@ Manual checks:
 - [ ] PS4 mode creates `Wireless Controller`, `... Motion Sensors` and
       `... Touchpad`; SDL2/SDL3 report `PS4 Controller` with gyro/accel sensors.
 - [ ] Motion Sensors event produces data; 3D cuboid is stable at rest and rotates.
+- [ ] WinControls Xbox 360 diagram follows controller motion and still highlights
+      live pad buttons and mapped L4/R4 controls.
 - [ ] Switch Pro mode appears as `Nintendo Switch Pro Controller` on Bus 0005;
       SDL3 reports `gyro=1 accel=1` with accel ≈ 9.8 m/s² at rest.
 - [ ] Eden shows exactly one emulated pad while PS4/Xbox/Switch Pro is active;

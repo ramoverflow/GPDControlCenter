@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Numerics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
@@ -65,6 +66,9 @@ public sealed class XboxPadDiagram : Control
     public static readonly StyledProperty<bool> R4DownProperty =
         AvaloniaProperty.Register<XboxPadDiagram, bool>(nameof(R4Down));
 
+    public static readonly StyledProperty<Quaternion> OrientationProperty =
+        AvaloniaProperty.Register<XboxPadDiagram, Quaternion>(nameof(Orientation), Quaternion.Identity);
+
     public BackButtonTarget L4Target
     {
         get => GetValue(L4TargetProperty);
@@ -95,10 +99,16 @@ public sealed class XboxPadDiagram : Control
         set => SetValue(R4DownProperty, value);
     }
 
+    public Quaternion Orientation
+    {
+        get => GetValue(OrientationProperty);
+        set => SetValue(OrientationProperty, value);
+    }
+
     static XboxPadDiagram()
     {
         AffectsRender<XboxPadDiagram>(L4TargetProperty, R4TargetProperty, PressedProperty,
-            L4DownProperty, R4DownProperty);
+            L4DownProperty, R4DownProperty, OrientationProperty);
     }
 
     public override void Render(DrawingContext context)
@@ -112,7 +122,23 @@ public sealed class XboxPadDiagram : Control
         var ox = (width - DesignWidth * scale) / 2;
         var oy = (height - DesignHeight * scale) / 2;
 
-        using (context.PushTransform(Matrix.CreateScale(scale, scale) * Matrix.CreateTranslation(ox, oy)))
+        var orientation = Orientation;
+        if (orientation.LengthSquared() < 0.5f) orientation = Quaternion.Identity;
+
+        // The diagram is a flat card, so an orthographic 3D rotation projects
+        // to a 2D affine matrix. This keeps it NativeAOT safe while making the
+        // controller preview follow the handheld's gyro orientation.
+        var right = Vector3.Transform(Vector3.UnitX, orientation);
+        var up = Vector3.Transform(Vector3.UnitY, orientation);
+        var projection = new Matrix(
+            right.X, -right.Y,
+            -up.X, up.Y,
+            0, 0);
+        var cx = DesignWidth / 2;
+        var cy = DesignHeight / 2;
+        var tilt = Matrix.CreateTranslation(-cx, -cy) * projection * Matrix.CreateTranslation(cx, cy);
+
+        using (context.PushTransform(Matrix.CreateScale(scale, scale) * Matrix.CreateTranslation(ox, oy) * tilt))
         {
             DrawController(context);
         }

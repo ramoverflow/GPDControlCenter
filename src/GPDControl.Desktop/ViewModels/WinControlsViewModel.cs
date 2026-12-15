@@ -1,3 +1,4 @@
+using System.Numerics;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -66,6 +67,7 @@ public partial class WinControlsViewModel : PageViewModel
     [ObservableProperty] private bool _r4Down;
     [ObservableProperty] private bool _padInputLive;
     public bool PadInputIdle => !PadInputLive;
+    [ObservableProperty] private Quaternion _orientation = Quaternion.Identity;
 
     public IReadOnlyList<MouseModeOption> MouseModes { get; } = new[]
     {
@@ -119,6 +121,7 @@ public partial class WinControlsViewModel : PageViewModel
         SelectedRgbMode = RgbModes[0];
         StatusText = Strings.WaitingConnection;
         Client.PadInputReceived += OnPadInput;
+        Client.GyroReceived += OnGyro;
     }
 
     protected override void OnLanguageChanged()
@@ -193,11 +196,19 @@ public partial class WinControlsViewModel : PageViewModel
         });
     }
 
+    private void OnGyro(GyroPreview g)
+    {
+        var q = new Quaternion((float)g.X, (float)g.Y, (float)g.Z, (float)g.W);
+        Dispatcher.UIThread.Post(() => Orientation = q);
+    }
+
     public override async Task ActivateAsync()
     {
         PressedButtons = PadButtons.None;
         L4Down = false;
         R4Down = false;
+        Orientation = Quaternion.Identity;
+        try { await Client.SubscribeGyroAsync(true); } catch { }
         try { await Client.SubscribePadInputAsync(true); } catch { }
     }
 
@@ -206,6 +217,7 @@ public partial class WinControlsViewModel : PageViewModel
         PressedButtons = PadButtons.None;
         L4Down = false;
         R4Down = false;
+        try { await Client.SubscribeGyroAsync(false); } catch { }
         try { await Client.SubscribePadInputAsync(false); } catch { }
     }
 

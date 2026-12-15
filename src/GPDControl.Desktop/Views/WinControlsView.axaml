@@ -132,7 +132,8 @@
             <controls:XboxPadDiagram Height="270" HorizontalAlignment="Stretch"
                                      L4Target="{Binding L4Target}" R4Target="{Binding R4Target}"
                                      Pressed="{Binding PressedButtons}"
-                                     L4Down="{Binding L4Down}" R4Down="{Binding R4Down}" />
+                                     L4Down="{Binding L4Down}" R4Down="{Binding R4Down}"
+                                     Orientation="{Binding Orientation}" />
 
             <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
               <Border Background="{StaticResource Bg2}" CornerRadius="8" Padding="10,7">
