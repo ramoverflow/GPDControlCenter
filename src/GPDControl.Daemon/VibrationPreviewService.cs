@@ -27,13 +27,22 @@ public sealed class VibrationPreviewService : IDisposable
             if (strength == 0) return true;
 
             var path = ControllerPipeline.FindGamepad();
-            if (path is null) return false;
-            var device = EvdevDevice.Open(path, grab: false);
-            if (device is null) return false;
+            if (path is null)
+            {
+                Logger.Warn("Vibration preview: physical gamepad not found.");
+                return false;
+            }
+            var device = EvdevDevice.Open(path, grab: false, writable: true);
+            if (device is null)
+            {
+                Logger.Warn($"Vibration preview: could not open {path} for writing.");
+                return false;
+            }
 
             var amplitude = (ushort)Math.Clamp((int)Math.Round(strength * 65535 / 100.0), 0, ushort.MaxValue);
             if (!device.UploadRumble(amplitude, amplitude))
             {
+                Logger.Warn($"Vibration preview: rumble upload/playback failed on {path}.");
                 device.Dispose();
                 return false;
             }

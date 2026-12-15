@@ -78,7 +78,7 @@ public sealed class ControllerPipeline : IDisposable
     {
         var gamepadPath = FindGamepad();
         if (gamepadPath is null) throw new InvalidOperationException("Xbox 360 pad not found (device may be in Mouse mode)");
-        _gamepad = EvdevDevice.Open(gamepadPath, grab: true) ?? throw new InvalidOperationException("Could not open physical gamepad");
+        _gamepad = EvdevDevice.Open(gamepadPath, grab: true, writable: true) ?? throw new InvalidOperationException("Could not open physical gamepad");
         Logger.Info($"Controller: physical gamepad {gamepadPath} ({_gamepad.Name})");
 
         OpenBackButtons();
@@ -167,7 +167,7 @@ public sealed class ControllerPipeline : IDisposable
     {
         var gamepadPath = FindGamepad();
         if (gamepadPath is null) throw new InvalidOperationException("Xbox 360 pad not found (device may be in Mouse mode)");
-        _gamepad = EvdevDevice.Open(gamepadPath, grab: true) ?? throw new InvalidOperationException("Could not open physical gamepad");
+        _gamepad = EvdevDevice.Open(gamepadPath, grab: true, writable: true) ?? throw new InvalidOperationException("Could not open physical gamepad");
         OpenBackButtons();
         using var output = UinputGamepad.Create(GamepadProfile.Xbox360) ?? throw new InvalidOperationException("Could not create uinput Xbox device");
         PhysicalPadHider.Hide();
@@ -216,7 +216,7 @@ public sealed class ControllerPipeline : IDisposable
     {
         var gamepadPath = FindGamepad();
         if (gamepadPath is null) throw new InvalidOperationException("Xbox 360 pad not found (device may be in Mouse mode)");
-        _gamepad = EvdevDevice.Open(gamepadPath, grab: true) ?? throw new InvalidOperationException("Could not open physical gamepad");
+        _gamepad = EvdevDevice.Open(gamepadPath, grab: true, writable: true) ?? throw new InvalidOperationException("Could not open physical gamepad");
         Logger.Info($"Controller: physical gamepad {gamepadPath} ({_gamepad.Name})");
 
         OpenBackButtons();

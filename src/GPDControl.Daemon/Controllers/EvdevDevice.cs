@@ -18,10 +18,11 @@ public sealed class EvdevDevice : IDisposable
 
     private EvdevDevice(string path) { Path = path; }
 
-    public static EvdevDevice? Open(string path, bool grab = false)
+    public static EvdevDevice? Open(string path, bool grab = false, bool writable = false)
     {
         var d = new EvdevDevice(path);
-        d._fd = Native.open(path, Native.O_RDONLY | Native.O_NONBLOCK | Native.O_CLOEXEC);
+        var access = writable ? Native.O_RDWR : Native.O_RDONLY;
+        d._fd = Native.open(path, access | Native.O_NONBLOCK | Native.O_CLOEXEC);
         if (d._fd < 0) return null;
         try
         {
@@ -100,30 +101,42 @@ public sealed class EvdevDevice : IDisposable
     public bool UploadRumble(ushort strong, ushort weak)
     {
         if (_fd < 0) return false;
+        if (strong == 0 && weak == 0)
+        {
+            StopRumble();
+            return true;
+        }
         unsafe
         {
+            // struct ff_effect (48 bytes on x86_64): the effect-specific
+            // union starts at offset 16, and ff_rumble_effect has
+            // strong_magnitude at +0 and weak_magnitude at +2.
             var buf = stackalloc byte[48];
             for (var i = 0; i < 48; i++) buf[i] = 0;
             *(ushort*)(buf + 0) = 0x50; // FF_RUMBLE
-            *(short*)(buf + 2) = -1;
-            *(ushort*)(buf + 4) = 0;
-            *(ushort*)(buf + 6) = 0;
-            *(ushort*)(buf + 8) = 0;
+            *(short*)(buf + 2) = (short)(_effectId >= 0 ? _effectId : -1);
             *(ushort*)(buf + 10) = 10000; // replay length ms
-            *(ushort*)(buf + 12) = 0;
-            *(ushort*)(buf + 14) = strong;
-            *(ushort*)(buf + 16) = weak;
+            *(ushort*)(buf + 16) = strong;
+            *(ushort*)(buf + 18) = weak;
             var r = Native.ioctl(_fd, Native.EVIOCSFF, buf);
+            if (r < 0 && _effectId >= 0)
+            {
+                // Some drivers do not allow updating an existing effect in
+                // place; erase it and allocate a fresh one.
+                StopRumble();
+                *(short*)(buf + 2) = -1;
+                r = Native.ioctl(_fd, Native.EVIOCSFF, buf);
+            }
             if (r < 0) return false;
             _effectId = *(short*)(buf + 2);
-            var play = _effectId;
+
             var ie = stackalloc byte[24];
             for (var i = 0; i < 24; i++) ie[i] = 0;
             *(ushort*)(ie + 16) = 0x15; // EV_FF
-            *(ushort*)(ie + 18) = 0x00; // FF_RUMBLE
+            *(ushort*)(ie + 18) = (ushort)_effectId; // playback event code = effect id
             *(int*)(ie + 20) = 1;
-            Native.Write(_fd, new ReadOnlySpan<byte>(ie, 24));
-            return true;
+            var written = Native.Write(_fd, new ReadOnlySpan<byte>(ie, 24));
+            return written == 24;
         }
     }
 
@@ -133,6 +146,12 @@ public sealed class EvdevDevice : IDisposable
         unsafe
         {
             var id = _effectId;
+            var ie = stackalloc byte[24];
+            for (var i = 0; i < 24; i++) ie[i] = 0;
+            *(ushort*)(ie + 16) = 0x15; // EV_FF
+            *(ushort*)(ie + 18) = (ushort)id;
+            *(int*)(ie + 20) = 0;
+            Native.Write(_fd, new ReadOnlySpan<byte>(ie, 24));
             Native.ioctl(_fd, Native.EVIOCRMFF, &id);
             _effectId = -1;
         }

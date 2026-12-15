@@ -322,7 +322,10 @@ cleans the IIO trigger. If a process is SIGKILLed, the next start cleans the sta
    short scaled rumble; `WinControlsService.ReconcileVibrationGain` restores
    byte 66 at daemon startup if an older config left a lower preset. Do not
    write the hardware preset per slider movement (it commits the EC and
-   restarts the controller).
+   restarts the controller). The physical gamepad evdev handle must be opened
+   `O_RDWR` for `EV_FF` playback; in `struct ff_effect` (48 bytes) the rumble
+   union is at offsets 16/18, and the `EV_FF` event code is the assigned effect
+   id (not `FF_RUMBLE`).
 9. Screen brightness: use the `brightness` value for UI percentage, not
    `actual_brightness` (the driver applies a non-linear curve).
 10. `/tmp` must be `1777`. Do not chmod `/usr`; `/usr/bin` and `/usr/lib` are
