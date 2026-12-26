@@ -148,6 +148,7 @@ public sealed class ControllerPipeline : IDisposable
             _gamepad?.ReadEvents(ProcessGamepad);
             _back?.ReadEvents(ProcessBackButton);
             _touch?.ReadEvents(ProcessTouchpad);
+            EnsureInputDevicesAlive();
             _uhid?.ReadEvents(ProcessOutputReport);
             if (_imu is not null) ProcessImu();
             UpdateBackButtonLatch();
@@ -200,6 +201,7 @@ public sealed class ControllerPipeline : IDisposable
             Native.poll(poll, (nuint)poll.Length, 4);
             _gamepad.ReadEvents(ProcessGamepad);
             _back?.ReadEvents(ProcessBackButton);
+            EnsureInputDevicesAlive();
             UpdateBackButtonLatch();
             var effective = EffectiveState();
             if (_hub.HasInputSubscribers) PublishPadInput(effective);
@@ -269,6 +271,7 @@ public sealed class ControllerPipeline : IDisposable
             Native.poll(poll, (nuint)poll.Length, 5);
             _gamepad?.ReadEvents(ProcessGamepad);
             _back?.ReadEvents(ProcessBackButton);
+            EnsureInputDevicesAlive();
             _uhid?.ReadEvents(ProcessSwitchOutput);
             if (_imu is not null) ProcessImu();
             UpdateBackButtonLatch();
@@ -282,6 +285,16 @@ public sealed class ControllerPipeline : IDisposable
                 _uhid?.SendInput(SwitchPro.BuildFullReport(effective, (byte)_sequence++, _imu is not null));
             }
         }
+    }
+
+    private void EnsureInputDevicesAlive()
+    {
+        if (_gamepad?.Disconnected == true)
+            throw new InvalidOperationException("Physical gamepad disconnected (device re-enumerated)");
+        if (_back?.Disconnected == true)
+            throw new InvalidOperationException("Back-button interface disconnected (device re-enumerated)");
+        if (_touch?.Disconnected == true)
+            throw new InvalidOperationException("Touchpad disconnected (device re-enumerated)");
     }
 
     private void BuildPollList()

@@ -66,7 +66,9 @@ public sealed class ControllerService
             catch (Exception ex)
             {
                 var waiting = ex.Message.Contains("not found", StringComparison.OrdinalIgnoreCase) ||
-                              ex.Message.Contains("Could not open physical gamepad", StringComparison.OrdinalIgnoreCase);
+                              ex.Message.Contains("Could not open physical gamepad", StringComparison.OrdinalIgnoreCase) ||
+                              ex.Message.Contains("disconnected", StringComparison.OrdinalIgnoreCase) ||
+                              ex.Message.Contains("re-enumerated", StringComparison.OrdinalIgnoreCase);
                 SetStatus(new ControllerStatus
                 {
                     State = waiting ? "waiting" : "error",
@@ -116,6 +118,11 @@ public sealed class ControllerService
                 Logger.Info($"Controller: rear-button triggers suppressed while disabled ({path}).");
         }
         _disabledBackSuppressor?.ReadEvents(_ => { });
+        if (_disabledBackSuppressor?.Disconnected == true)
+        {
+            _disabledBackSuppressor.Dispose();
+            _disabledBackSuppressor = null;
+        }
     }
 
     public void Restart()

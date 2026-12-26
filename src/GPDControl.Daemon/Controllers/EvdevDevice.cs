@@ -15,6 +15,7 @@ public sealed class EvdevDevice : IDisposable
     public ushort Product { get; private set; }
     public int Fd => _fd;
     public bool IsGrabbed => _grabbed;
+    public bool Disconnected { get; private set; }
 
     private EvdevDevice(string path) { Path = path; }
 
@@ -84,7 +85,17 @@ public sealed class EvdevDevice : IDisposable
             while (true)
             {
                 var n = Native.Read(_fd, new Span<byte>(buf, 24 * 32));
-                if (n <= 0) break;
+                if (n < 0)
+                {
+                    var err = Native.LastError;
+                    // Non-blocking evdev returns EAGAIN when the queue is
+                    // empty and EINTR for a signal; anything else means the
+                    // device was removed/re-enumerated or the fd is invalid.
+                    if (err is Native.EAGAIN or Native.EINTR) break;
+                    Disconnected = true;
+                    break;
+                }
+                if (n == 0) break;
                 var events = n / 24;
                 for (var i = 0; i < events; i++)
                 {
@@ -100,7 +111,7 @@ public sealed class EvdevDevice : IDisposable
 
     public bool UploadRumble(ushort strong, ushort weak)
     {
-        if (_fd < 0) return false;
+        if (_fd < 0 || Disconnected) return false;
         if (strong == 0 && weak == 0)
         {
             StopRumble();
@@ -136,7 +147,14 @@ public sealed class EvdevDevice : IDisposable
             *(ushort*)(ie + 18) = (ushort)_effectId; // playback event code = effect id
             *(int*)(ie + 20) = 1;
             var written = Native.Write(_fd, new ReadOnlySpan<byte>(ie, 24));
-            return written == 24;
+            if (written != 24)
+            {
+                var err = Native.LastError;
+                if (err is not (Native.EAGAIN or Native.EINTR))
+                    Disconnected = true;
+                return false;
+            }
+            return true;
         }
     }
 

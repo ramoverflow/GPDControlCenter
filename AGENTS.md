@@ -344,7 +344,15 @@ cleans the IIO trigger. If a process is SIGKILLed, the next start cleans the sta
     daemon, `modprobe -r bmi270_i2c bmi270_core`, `modprobe bmi270_i2c`, then
     restart; a reboot also clears it. Do not keep cycling triggers while it is
     wedged.
-14. Daemon work that exists only for the UI must be subscriber-gated.
+14. Physical gamepad re-enumeration: the internal Xbox pad can drop off USB
+    (observed on the G1619-04 with xpad), which leaves the daemon holding a
+    deleted `/dev/input/event*` fd. `EvdevDevice.ReadEvents` must mark any read
+    error other than `EAGAIN`/`EINTR` as `Disconnected`; `ControllerPipeline`
+    exits on that condition so `ControllerService` re-runs `FindGamepad()` and
+    rebinds the new event node. Never ignore read errors or keep polling a
+    stale evdev fd (it spins at 100% CPU and kills all button/stick input while
+    the separate IMU fd keeps gyro working).
+15. Daemon work that exists only for the UI must be subscriber-gated.
     `IpcServer` push loops wait on subscriber semaphores instead of polling
     when hidden; `StateHub` subscriber counts gate monitoring sysfs sampling,
     FanService auto-mode telemetry, `PublishPadInput` and gyro orientation
